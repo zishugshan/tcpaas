@@ -10,6 +10,7 @@ import {
   Phone,
   PhoneCall,
   Globe,
+  Users,
   Key,
   Settings,
   ChevronLeft,
@@ -17,7 +18,6 @@ import {
   BarChart3,
   CreditCard,
   FileText,
-  Users,
   Activity,
   Bell,
   Search,
@@ -60,16 +60,6 @@ const developerNav: NavGroup[] = [
       { label: 'Templates', href: '/sms/templates', icon: FileText },
       { label: 'Campaigns', href: '/sms/campaigns', icon: Activity },
       { label: 'Logs', href: '/sms/logs', icon: Database },
-    ],
-  },
-  {
-    label: 'Voice',
-    items: [
-      { label: 'Voice Dashboard', href: '/voice', icon: Phone },
-      { label: 'Call Logs', href: '/voice/calls', icon: PhoneCall },
-      { label: 'Conferences', href: '/voice/conferences', icon: Users },
-      { label: 'IVR Builder', href: '/voice/ivr', icon: Activity },
-      { label: 'SIP Trunking', href: '/voice/sip-trunking', icon: Globe },
     ],
   },
   {

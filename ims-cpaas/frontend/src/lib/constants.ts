@@ -18,11 +18,6 @@ export const ROUTES = {
   SMS_TEMPLATES: '/sms/templates',
   SMS_CAMPAIGNS: '/sms/campaigns',
   SMS_LOGS: '/sms/logs',
-  VOICE: '/voice',
-  VOICE_CALLS: '/voice/calls',
-  VOICE_CONFERENCES: '/voice/conferences',
-  VOICE_IVR: '/voice/ivr',
-  VOICE_SIP_TRUNKING: '/voice/sip-trunking',
   NUMBERS: '/numbers',
   NUMBERS_BUY: '/numbers/buy',
   API_KEYS: '/api-keys',
@@ -59,13 +54,6 @@ export const API_ENDPOINTS = {
     LOGS: '/v1/sms/messages',
     STATS: '/v1/sms/stats',
   },
-  VOICE: {
-    CALLS: '/v1/voice/calls',
-    CONFERENCES: '/v1/voice/conferences',
-    IVR_FLOWS: '/v1/voice/ivr-flows',
-    SIP_TRUNKS: '/v1/voice/sip-trunks',
-    STATS: '/v1/voice/stats',
-  },
   NUMBERS: {
     LIST: '/v1/numbers',
     BUY: '/v1/numbers/purchase',
@@ -101,7 +89,6 @@ export const API_ENDPOINTS = {
 
 export const FEATURE_FLAGS = {
   SMS: true,
-  VOICE: true,
   NUMBERS: true,
   BILLING: true,
   ADMIN: true,
