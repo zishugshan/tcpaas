@@ -79,7 +79,7 @@ const developerNav: NavGroup[] = [
   {
     label: 'Settings',
     items: [
-      { label: 'Account', href: '/settings', icon: Settings },
+      { label: 'Settings', href: '/settings', icon: Settings },
     ],
   },
 ];
