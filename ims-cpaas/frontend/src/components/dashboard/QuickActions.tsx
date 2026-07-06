@@ -1,14 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { MessageSquare, Phone, Globe, Key, FileText, Plus } from 'lucide-react';
+import { MessageSquare, Globe, Key, FileText, Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ROUTES } from '@/lib/constants';
 
 const actions = [
   { label: 'Send SMS', icon: MessageSquare, href: ROUTES.SMS_SEND, color: 'bg-blue-500 hover:bg-blue-600' },
-  { label: 'Make Call', icon: Phone, href: '#', color: 'bg-green-500 hover:bg-green-600' },
   { label: 'Buy Number', icon: Globe, href: ROUTES.NUMBERS_BUY, color: 'bg-purple-500 hover:bg-purple-600' },
   { label: 'Create API Key', icon: Key, href: ROUTES.API_KEYS, color: 'bg-amber-500 hover:bg-amber-600' },
   { label: 'Template', icon: FileText, href: ROUTES.SMS_TEMPLATES, color: 'bg-indigo-500 hover:bg-indigo-600' },
