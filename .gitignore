@@ -70,6 +70,7 @@ tmp/
 
 # Spring Boot
 *.pid
+.pid-*
 heapdump*.hprof
 spring-boot-devtools.properties
 
@@ -82,6 +83,10 @@ __pycache__/
 
 # Editor temp files
 *.bak
+
+# Random artifacts
+message.xml
+sms-api-template.json
 
 # TypeScript
 *.tsbuildinfo
