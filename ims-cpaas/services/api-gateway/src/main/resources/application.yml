@@ -1,0 +1,948 @@
+server:
+  port: 8080
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain
+    min-response-size: 1024
+  netty:
+    connection-timeout: 5000
+    idle-timeout: 30000
+
+spring:
+  main:
+    allow-circular-references: true
+  application:
+    name: api-gateway
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:default}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8081
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin
+        - RemoveRequestHeader=Origin
+      httpclient:
+        connect-timeout: 5000
+        response-timeout: 30s
+        pool:
+          type: elastic
+          max-idle-time: 60s
+          max-life-time: 120s
+        ssl:
+          use-insecure-trust-manager: false
+      filter:
+        request-rate-limiter:
+          deny-empty-key: false
+      discovery:
+        locator:
+          enabled: false
+      routes:
+        # Auth Service
+        - id: auth-service
+          uri: http://localhost:8081
+          predicates:
+            - Path=/api/v1/auth/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: authCircuitBreaker
+                fallbackUri: forward:/fallback/auth
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+                  basedOnPreviousValue: true
+          metadata:
+            service-type: core
+            description: Authentication and Authorization Service
+
+        # Identity Service
+        - id: identity-service
+          uri: lb://ims-identity-service
+          predicates:
+            - Path=/api/v1/identity/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: identityCircuitBreaker
+                fallbackUri: forward:/fallback/identity
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: core
+            description: Identity Management Service
+
+        # Tenant Service
+        - id: tenant-service
+          uri: lb://ims-tenant-service
+          predicates:
+            - Path=/api/v1/tenant/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: tenantCircuitBreaker
+                fallbackUri: forward:/fallback/tenant
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: core
+            description: Multi-tenant Management Service
+
+        # SMS Service
+        - id: sms-service
+          uri: http://localhost:8083
+          predicates:
+            - Path=/api/v1/sms/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: smsCircuitBreaker
+                fallbackUri: forward:/fallback/sms
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: SMS Messaging Service
+
+        # Voice Service
+        - id: voice-service
+          uri: http://localhost:8085
+          predicates:
+            - Path=/api/v1/voice/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: voiceCircuitBreaker
+                fallbackUri: forward:/fallback/voice
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: Voice Calling Service
+
+        # IMS Adapter Service
+        - id: ims-adapter-service
+          uri: http://localhost:8082
+          predicates:
+            - Path=/api/v1/ims-adapter/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: imsAdapterCircuitBreaker
+                fallbackUri: forward:/fallback/ims-adapter
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1500ms
+                  factor: 2
+          metadata:
+            service-type: ims
+            description: IMS Core Adapter Service
+
+        # SIP Gateway Service
+        - id: sip-gateway-service
+          uri: lb://ims-sip-gateway-service
+          predicates:
+            - Path=/api/v1/sip/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: sipGatewayCircuitBreaker
+                fallbackUri: forward:/fallback/sip
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: ims
+            description: SIP Gateway Service
+
+        # Diameter Gateway Service
+        - id: diameter-gateway-service
+          uri: lb://ims-diameter-gateway-service
+          predicates:
+            - Path=/api/v1/diameter/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: diameterGatewayCircuitBreaker
+                fallbackUri: forward:/fallback/diameter
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: ims
+            description: Diameter Gateway Service
+
+        # CDR Service
+        - id: cdr-service
+          uri: lb://ims-cdr-service
+          predicates:
+            - Path=/api/v1/cdr/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: cdrCircuitBreaker
+                fallbackUri: forward:/fallback/cdr
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: billing
+            description: Call Detail Record Service
+
+        # Billing Service
+        - id: billing-service
+          uri: lb://ims-billing-service
+          predicates:
+            - Path=/api/v1/billing/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: billingCircuitBreaker
+                fallbackUri: forward:/fallback/billing
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: billing
+            description: Billing and Invoicing Service
+
+        # Usage Service
+        - id: usage-service
+          uri: lb://ims-usage-service
+          predicates:
+            - Path=/api/v1/usage/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: usageCircuitBreaker
+                fallbackUri: forward:/fallback/usage
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: billing
+            description: Usage Analytics Service
+
+        # Number Service
+        - id: number-service
+          uri: http://localhost:8084
+          predicates:
+            - Path=/api/v1/numbers/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: numberCircuitBreaker
+                fallbackUri: forward:/fallback/numbers
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: Phone Number Management Service
+
+        # Email Service
+        - id: email-service
+          uri: lb://ims-email-service
+          predicates:
+            - Path=/api/v1/email/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: emailCircuitBreaker
+                fallbackUri: forward:/fallback/email
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: Email Delivery Service
+
+        # Push Notification Service
+        - id: push-service
+          uri: lb://ims-push-service
+          predicates:
+            - Path=/api/v1/push/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: pushCircuitBreaker
+                fallbackUri: forward:/fallback/push
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: Push Notification Service
+
+        # Video Service
+        - id: video-service
+          uri: lb://ims-video-service
+          predicates:
+            - Path=/api/v1/video/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: videoCircuitBreaker
+                fallbackUri: forward:/fallback/video
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE, GATEWAY_TIMEOUT
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: Video Conferencing Service
+
+        # Chat Service
+        - id: chat-service
+          uri: lb://ims-chat-service
+          predicates:
+            - Path=/api/v1/chat/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: chatCircuitBreaker
+                fallbackUri: forward:/fallback/chat
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: Chat Messaging Service
+
+        # Notification Service
+        - id: notification-service
+          uri: lb://ims-notification-service
+          predicates:
+            - Path=/api/v1/notifications/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: notificationCircuitBreaker
+                fallbackUri: forward:/fallback/notifications
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: communication
+            description: Notification Aggregation Service
+
+        # Webhook Service
+        - id: webhook-service
+          uri: lb://ims-webhook-service
+          predicates:
+            - Path=/api/v1/webhooks/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: webhookCircuitBreaker
+                fallbackUri: forward:/fallback/webhooks
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: integration
+            description: Webhook Delivery Service
+
+        # Analytics Service
+        - id: analytics-service
+          uri: lb://ims-analytics-service
+          predicates:
+            - Path=/api/v1/analytics/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: analyticsCircuitBreaker
+                fallbackUri: forward:/fallback/analytics
+            - name: Retry
+              args:
+                retries: 2
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 200ms
+                  maxBackoff: 2s
+                  factor: 2
+          metadata:
+            service-type: intelligence
+            description: Analytics and Reporting Service
+
+        # Logging Service
+        - id: logging-service
+          uri: lb://ims-logging-service
+          predicates:
+            - Path=/api/v1/logs/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: loggingCircuitBreaker
+                fallbackUri: forward:/fallback/logs
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: intelligence
+            description: Centralized Logging Service
+
+        # Audit Service
+        - id: audit-service
+          uri: lb://ims-audit-service
+          predicates:
+            - Path=/api/v1/audit/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: auditCircuitBreaker
+                fallbackUri: forward:/fallback/audit
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: intelligence
+            description: Audit Trail Service
+
+        # Provisioning Service
+        - id: provisioning-service
+          uri: lb://ims-provisioning-service
+          predicates:
+            - Path=/api/v1/provisioning/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: provisioningCircuitBreaker
+                fallbackUri: forward:/fallback/provisioning
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: infrastructure
+            description: Resource Provisioning Service
+
+        # Storage Service
+        - id: storage-service
+          uri: lb://ims-storage-service
+          predicates:
+            - Path=/api/v1/storage/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: storageCircuitBreaker
+                fallbackUri: forward:/fallback/storage
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: infrastructure
+            description: File Storage Service
+
+        # Admin Service
+        - id: admin-service
+          uri: lb://ims-admin-service
+          predicates:
+            - Path=/api/v1/admin/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: adminCircuitBreaker
+                fallbackUri: forward:/fallback/admin
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+            - name: SetRequestHeader
+              args:
+                name: X-Admin-Access
+                value: "true"
+          metadata:
+            service-type: admin
+            description: Administrative Backend Service
+
+        # Developer Portal Service
+        - id: developer-portal-service
+          uri: lb://ims-developer-portal-service
+          predicates:
+            - Path=/api/v1/developer/**
+          filters:
+            - StripPrefix=2
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@tenantKeyResolver}"
+                rate-limiter: "#{@tenantRateLimiter}"
+            - name: CircuitBreaker
+              args:
+                name: developerPortalCircuitBreaker
+                fallbackUri: forward:/fallback/developer
+            - name: Retry
+              args:
+                retries: 3
+                statuses: SERVICE_UNAVAILABLE
+                backoff:
+                  firstBackoff: 100ms
+                  maxBackoff: 1s
+                  factor: 2
+          metadata:
+            service-type: developer
+            description: Developer Portal and API Documentation Service
+
+  loadbalancer:
+    cache:
+      enabled: true
+      ttl: 30s
+      capacity: 1024
+    retry:
+      enabled: true
+      max-retries-on-next-server: 2
+      max-retries-on-same-server: 1
+
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: 2000ms
+    connect-timeout: 2000ms
+    lettuce:
+      pool:
+        max-active: 16
+        max-idle: 8
+        min-idle: 4
+        max-wait: 2000ms
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      compression-type: snappy
+      retries: 3
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+    consumer:
+      group-id: api-gateway-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    template:
+      default-topic: audit-events
+
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+      write-durations-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,gateway,circuitbreakers,loggers
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized
+      show-components: when-authorized
+      probes:
+        enabled: true
+    gateway:
+      enabled: true
+    metrics:
+      enabled: true
+    prometheus:
+      enabled: true
+    circuitbreakers:
+      enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
+  info:
+    env:
+      enabled: true
+    build:
+      enabled: true
+    git:
+      enabled: true
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLE_RATE:1.0}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}
+
+# Resilience4j Circuit Breaker Configuration
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        wait-duration-in-open-state: 30s
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 50
+        slow-call-duration-threshold: 10s
+        writable-stack-trace-enabled: false
+    instances:
+      authCircuitBreaker:
+        base-config: default
+      smsCircuitBreaker:
+        base-config: default
+        wait-duration-in-open-state: 10s
+      voiceCircuitBreaker:
+        base-config: default
+        wait-duration-in-open-state: 15s
+      imsAdapterCircuitBreaker:
+        base-config: default
+        slow-call-duration-threshold: 5s
+      apiKeyValidationCircuitBreaker:
+        base-config: default
+        sliding-window-size: 20
+        minimum-number-of-calls: 10
+        wait-duration-in-open-state: 60s
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 30s
+        cancel-running-future: true
+    instances:
+      authTimelimiter:
+        timeout-duration: 10s
+      smsTimelimiter:
+        timeout-duration: 30s
+      voiceTimelimiter:
+        timeout-duration: 60s
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 500ms
+        retry-exceptions:
+          - org.springframework.cloud.gateway.support.NotFoundException
+          - java.util.concurrent.TimeoutException
+    instances:
+      authRetry:
+        base-config: default
+        max-attempts: 3
+      smsRetry:
+        base-config: default
+        max-attempts: 2
+
+# Eureka Client Configuration
+eureka:
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    metadata-map:
+      zone: ${EUREKA_ZONE:default}
+      version: 1.0.0
+  client:
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+    fetch-registry: true
+    register-with-eureka: true
+    registry-fetch-interval-seconds: 10
+    instance-info-replication-interval-seconds: 10
+    healthcheck:
+      enabled: true
+
+# OpenTelemetry Configuration
+otel:
+  service:
+    name: ${spring.application.name}
+  traces:
+    exporter: otlp
+  metrics:
+    exporter: otlp
+  resource:
+    attributes:
+      service.name: ${spring.application.name}
+      service.version: 1.0.0
+      deployment.environment: ${DEPLOYMENT_ENV:development}
+
+# Logging Configuration
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
+    com.imscpaas: ${APP_LOG_LEVEL:DEBUG}
+    org.springframework.cloud.gateway: INFO
+    org.springframework.security: INFO
+    reactor.netty: INFO
+    org.apache.kafka: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{traceId:-},%X{spanId:-}] - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} [%X{traceId:-},%X{spanId:-}] - %msg%n"
+  logback:
+    rollingpolicy:
+      max-history: 7
+      max-file-size: 100MB
+      total-size-cap: 1GB
+
+# Info Endpoint
+info:
+  app:
+    name: ${spring.application.name}
+    version: 1.0.0
+    description: IMS Cloud CPaaS API Gateway
+    java-version: ${java.version}
+
+# Springdoc OpenAPI
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    config-url: /v3/api-docs/swagger-config
+    urls:
+      - url: /v3/api-docs
+        name: API Gateway
+  show-actuator: true
+  cache:
+    disabled: true

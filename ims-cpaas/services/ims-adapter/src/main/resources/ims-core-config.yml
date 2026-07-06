@@ -1,0 +1,123 @@
+# =============================================================================
+# IMS Core Connection Configuration
+# =============================================================================
+# Use this file to override the default IMS network endpoints from
+# application.yml. Include it with:
+#
+#   spring.config.import: ims-core-config.yml
+#
+# or merge its contents into application.yml directly.
+# =============================================================================
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 0. P-CSCF URL (Outbound Proxy) — REQUIRED
+#    The P-CSCF address. The SIP stack sends ALL outbound requests here,
+#    just like a phone sends all SIP to its P-CSCF.
+#    Format: "host:port/transport"  (e.g. "10.0.0.10:5060/udp")
+# ─────────────────────────────────────────────────────────────────────────────
+ims:
+  pcscf:
+    url: "10.109.255.218:5060/udp"             # P-CSCF IP:port/transport
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 1. IMS Home Domain
+#    The home operator domain used in SIP Request-URIs.
+#    Example: ims.mnc034.mcc404.3gppnetwork.org
+# ─────────────────────────────────────────────────────────────────────────────
+  home-domain: "ims.mnc034.mcc404.3gppnetwork.org"  # <<< FILL
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 2. IMS Core Network Nodes
+#    Each node is auto-registered with SipRoutingService on startup.
+#    You only need to fill in the nodes that exist in your IMS core deployment.
+# ─────────────────────────────────────────────────────────────────────────────
+  network:
+    nodes:
+
+      # === P-CSCF (Proxy-CSCF) — REQUIRED for SIP routing ===
+      # The entry point for all SIP traffic. ResolveOutboundProxy() selects
+      # one of these for the Route header of every MESSAGE / INVITE.
+      - id: pcscf-01
+        type: P_CSCF
+        host: "10.109.255.218"            # P-CSCF IP or hostname
+        port: 5060                   # SIP port (default 5060)
+        transport: UDP               # UDP or TCP
+        diameter-host: "10.109.255.218"   # Diameter host (if different from SIP)
+        diameter-port: 3868          # Diameter port
+        weight: 10
+        priority: 1
+
+      # === S-CSCF (Serving-CSCF) — REQUIRED for Route headers ===
+      # ResolveRouteHeader() selects one for the second Route header.
+      # Also used by ImsRegistrationHandler as the assigned S-CSCF.
+      - id: scscf-01
+        type: S_CSCF
+        host: "10.0.0.20"            # <<< FILL
+        port: 5060
+        transport: UDP
+        diameter-host: "10.0.0.20"
+        diameter-port: 3868
+        weight: 10
+        priority: 1
+
+      # === I-CSCF (Interrogating-CSCF) — RECOMMENDED ===
+      # Used during registration for S-CSCF selection (LIR/LIA).
+      - id: icscf-01
+        type: I_CSCF
+        host: "10.0.0.30"            # <<< FILL
+        port: 5060
+        transport: UDP
+        diameter-host: "10.0.0.30"
+        diameter-port: 3868
+        weight: 10
+        priority: 1
+
+      # === HSS (Home Subscriber Server) — REQUIRED for authentication ===
+      # Connected via Diameter (Cx interface). Used for MAR, ULR, SAR.
+      - id: hss-01
+        type: HSS
+        host: "10.0.0.40"            # <<< FILL: HSS IP
+        port: 3868                   # Diameter port
+        transport: TCP
+        diameter-host: "10.0.0.40"
+        diameter-port: 3868
+        weight: 10
+        priority: 1
+
+      # === AS (Application Server) — OPTIONAL ===
+      # For MMTel / IM-SSF if your IMS core uses one for SMS.
+      # - id: as-01
+      #   type: AS
+      #   host: "10.0.0.50"
+      #   port: 5060
+      #   transport: UDP
+      #   diameter-host: "10.0.0.50"
+      #   diameter-port: 3868
+      #   weight: 5
+      #   priority: 1
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Diameter Peers — already configured in application.yml under:
+#
+#   diameter.stack.peers.hss
+#   diameter.stack.peers.scscf
+#   diameter.stack.peers.icscf
+#
+# Override those hosts via environment variables if needed:
+#   HSS_HOST, SCSCF_HOST, ICSCF_HOST
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Verify the nodes are registered
+# ─────────────────────────────────────────────────────────────────────────────
+# Look for this log line on startup:
+#
+#   Registered 5 IMS network nodes from configuration
+#
+# Then to test the routing:
+#
+#   curl -s http://localhost:8082/actuator/health
+#   curl -s http://localhost:8082/actuator/env | grep ims.network.nodes
+# =============================================================================

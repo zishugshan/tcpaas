@@ -1,0 +1,195 @@
+syntax = "proto3";
+
+package imscpaas.common;
+
+option java_multiple_files = true;
+option java_package = "com.imscpaas.proto.common";
+option java_outer_classname = "CommonProto";
+option go_package = "github.com/imscpaas/proto/common";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+message ApiKey {
+  string id = 1;
+  string key = 2;
+  string tenant_id = 3;
+  string organization_id = 4;
+  string project_id = 5;
+  repeated string permissions = 6;
+  google.protobuf.Timestamp expires_at = 7;
+  bool enabled = 8;
+  map<string, string> metadata = 9;
+}
+
+message Tenant {
+  string id = 1;
+  string name = 2;
+  string domain = 3;
+  string status = 4;
+  TenantConfig config = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message TenantConfig {
+  int64 max_users = 1;
+  int64 max_projects = 2;
+  int64 rate_limit_per_second = 3;
+  int64 monthly_api_quota = 4;
+  repeated string allowed_features = 5;
+  map<string, string> settings = 6;
+}
+
+message Organization {
+  string id = 1;
+  string tenant_id = 2;
+  string name = 3;
+  string billing_plan = 4;
+  BillingInfo billing_info = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message BillingInfo {
+  string address_line1 = 1;
+  string address_line2 = 2;
+  string city = 3;
+  string state = 4;
+  string postal_code = 5;
+  string country = 6;
+  string vat_id = 7;
+  string tax_id = 8;
+}
+
+message Project {
+  string id = 1;
+  string organization_id = 2;
+  string tenant_id = 3;
+  string name = 4;
+  string description = 5;
+  repeated string allowed_services = 6;
+  map<string, string> config = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+message User {
+  string id = 1;
+  string tenant_id = 2;
+  string email = 3;
+  string phone = 4;
+  string first_name = 5;
+  string last_name = 6;
+  repeated string roles = 7;
+  bool email_verified = 8;
+  bool phone_verified = 9;
+  bool enabled = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+}
+
+message PhoneNumber {
+  string id = 1;
+  string tenant_id = 2;
+  string organization_id = 3;
+  string number = 4;
+  string country_code = 5;
+  string type = 6;
+  string capability = 7;
+  bool is_sip = 8;
+  string sip_uri = 9;
+  string status = 10;
+  map<string, string> features = 11;
+  google.protobuf.Timestamp provisioned_at = 12;
+  google.protobuf.Timestamp expires_at = 13;
+}
+
+message SMSMessage {
+  string id = 1;
+  string tenant_id = 2;
+  string organization_id = 3;
+  string project_id = 4;
+  string from_number = 5;
+  string to_number = 6;
+  string body = 7;
+  string status = 8;
+  string direction = 9;
+  string message_type = 10;
+  repeated string media_urls = 11;
+  map<string, string> headers = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  int32 segment_count = 15;
+  int64 price = 16;
+  string price_unit = 17;
+}
+
+message VoiceCall {
+  string id = 1;
+  string tenant_id = 2;
+  string organization_id = 3;
+  string project_id = 4;
+  string from_number = 5;
+  string to_number = 6;
+  string direction = 7;
+  string status = 8;
+  int32 duration_seconds = 9;
+  string recording_url = 10;
+  string sip_call_id = 11;
+  map<string, string> headers = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  int64 price = 15;
+  string price_unit = 16;
+  string call_type = 17;
+  string ivr_flow_id = 18;
+}
+
+message CDR {
+  string id = 1;
+  string tenant_id = 2;
+  string organization_id = 3;
+  string service_type = 4;
+  string direction = 5;
+  string from_identifier = 6;
+  string to_identifier = 7;
+  string status = 8;
+  int32 duration_seconds = 9;
+  int64 units = 10;
+  int64 price = 11;
+  string price_unit = 12;
+  string currency = 13;
+  map<string, string> metadata = 14;
+  google.protobuf.Timestamp event_time = 15;
+  google.protobuf.Timestamp created_at = 16;
+}
+
+message UsageRecord {
+  string id = 1;
+  string tenant_id = 2;
+  string organization_id = 3;
+  string project_id = 4;
+  string service = 5;
+  string metric = 6;
+  int64 value = 7;
+  string unit = 8;
+  google.protobuf.Timestamp recorded_at = 9;
+  map<string, string> dimensions = 10;
+}
+
+message Error {
+  string code = 1;
+  string message = 2;
+  string detail = 3;
+  map<string, string> metadata = 4;
+}
+
+message Pagination {
+  int32 page = 1;
+  int32 size = 2;
+  int64 total = 3;
+  int32 total_pages = 4;
+}
+
+message Empty {}

@@ -1,0 +1,44 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ims-cpaas-staging
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/yourorg/ims-cpaas
+    targetRevision: staging
+    path: helm/ims-cpaas
+    helm:
+      valueFiles:
+        - values.yaml
+      releaseName: ims-cpaas-staging
+      parameters:
+        - name: global.environment
+          value: staging
+        - name: global.region
+          value: us-east-1
+        - name: api-gateway.replicaCount
+          value: "2"
+        - name: auth.replicaCount
+          value: "2"
+        - name: ims-adapter.replicaCount
+          value: "2"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ims-cpaas-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 3
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m

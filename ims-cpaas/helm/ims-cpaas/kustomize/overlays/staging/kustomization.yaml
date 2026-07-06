@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../
+
+namespace: ims-cpaas-staging
+
+namePrefix: staging-
+
+commonLabels:
+  environment: staging
+
+patchesStrategicMerge:
+  - patches/resources.yaml
+  - patches/replicas.yaml
+
+configMapGenerator:
+  - name: ims-cpaas-shared-config
+    behavior: merge
+    literals:
+      - PLATFORM_ENVIRONMENT=staging
+      - LOGGING_LEVEL_ROOT=DEBUG
+      - MANAGEMENT_TRACING_SAMPLING_PROBABILITY=0.5
+
+images:
+  - name: registry.example.com/ims-cpaas/api-gateway
+    newTag: staging
+  - name: registry.example.com/ims-cpaas/auth
+    newTag: staging
+  - name: registry.example.com/ims-cpaas/ims-adapter
+    newTag: staging

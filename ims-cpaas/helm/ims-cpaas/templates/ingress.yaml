@@ -1,0 +1,40 @@
+{{- if .Values.ingress.enabled }}
+{{- range $name, $service := .Values.services }}
+{{- if and $service.enabled $service.ingress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ printf "ims-cpaas-%s" $name }}
+  labels:
+    {{- include "ims-cpaas.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+  annotations:
+    {{- if $service.ingress.annotations }}
+    {{- toYaml $service.ingress.annotations | nindent 4 }}
+    {{- end }}
+    {{- if and $.Values.global.tls.enabled $.Values.global.tls.certManager.enabled }}
+    cert-manager.io/cluster-issuer: {{ $.Values.global.tls.certManager.issuer.name }}
+    {{- end }}
+spec:
+  ingressClassName: {{ $.Values.ingress.className }}
+  {{- if and $service.ingress.tls $.Values.ingress.tls }}
+  tls:
+    - hosts:
+        - {{ $service.ingress.hostname }}
+      secretName: {{ printf "%s-tls" $name }}
+  {{- end }}
+  rules:
+    - host: {{ $service.ingress.hostname }}
+      http:
+        paths:
+          - path: {{ $service.ingress.path }}
+            pathType: {{ $service.ingress.pathType }}
+            backend:
+              service:
+                name: {{ printf "ims-cpaas-%s" $name }}
+                port:
+                  number: {{ $service.service.port }}
+{{- end }}
+{{- end }}
+{{- end }}

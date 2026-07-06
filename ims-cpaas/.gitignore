@@ -1,0 +1,81 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.zip
+*.tar.gz
+*.log
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+dependency-reduced-pom.xml
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.settings/
+.project
+.classpath
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Node / Frontend
+node_modules/
+.next/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.cache/
+
+# Environment
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Logs
+logs/
+*.log
+*.gz
+
+# Docker
+docker-compose.override.yml
+
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.backup
+
+# Helm
+helm/charts/
+*.tgz
+
+# Build output
+build/
+out/
+dist/
+tmp/
+
+# Spring Boot
+*.pid
+heapdump*.hprof
+spring-boot-devtools.properties
+
+# Protobuf generated sources (regenerated on build)
+**/target/generated-sources/
+
+# Python (for scripts)
+__pycache__/
+*.pyc

@@ -1,0 +1,55 @@
+apiVersion: v2
+name: ims-cpaas
+description: IMS Cloud CPaaS Platform - Cloud Communications Platform as a Service
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+kubeVersion: ">= 1.28"
+home: https://github.com/yourorg/ims-cpaas
+icon: https://raw.githubusercontent.com/yourorg/ims-cpaas/main/docs/logo.png
+sources:
+  - https://github.com/yourorg/ims-cpaas
+maintainers:
+  - name: Platform Team
+    email: platform@example.com
+    url: https://platform.example.com
+keywords:
+  - cpaas
+  - ims
+  - telecom
+  - voip
+  - sip
+  - converged
+  - messaging
+  - voice
+dependencies:
+  - name: postgresql
+    version: 15.5.x
+    repository: oci://registry-1.docker.io/bitnamicharts
+    condition: postgresql.enabled
+    tags:
+      - database
+  - name: redis
+    version: 19.6.x
+    repository: oci://registry-1.docker.io/bitnamicharts
+    condition: redis.enabled
+    tags:
+      - cache
+  - name: kafka
+    version: 29.3.x
+    repository: oci://registry-1.docker.io/bitnamicharts
+    condition: kafka.enabled
+    tags:
+      - messaging
+  - name: opensearch
+    version: 2.27.x
+    repository: oci://registry-1.docker.io/bitnamicharts
+    condition: opensearch.enabled
+    tags:
+      - logging
+  - name: minio
+    version: 14.8.x
+    repository: oci://registry-1.docker.io/bitnamicharts
+    condition: minio.enabled
+    tags:
+      - storage

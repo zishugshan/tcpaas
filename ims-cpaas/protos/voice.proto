@@ -1,0 +1,307 @@
+syntax = "proto3";
+
+package imscpaas.voice;
+
+option java_multiple_files = true;
+option java_package = "com.imscpaas.proto.voice";
+option java_outer_classname = "VoiceProto";
+option go_package = "github.com/imscpaas/proto/voice";
+
+import "common.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+service VoiceService {
+  rpc InitiateCall(InitiateCallRequest) returns (CallResponse);
+  rpc InitiateSipCall(InitiateSipCallRequest) returns (CallResponse);
+  rpc EndCall(EndCallRequest) returns (imscpaas.common.Empty);
+  rpc MuteCall(MuteCallRequest) returns (imscpaas.common.Empty);
+  rpc UnmuteCall(UnmuteCallRequest) returns (imscpaas.common.Empty);
+  rpc HoldCall(HoldCallRequest) returns (imscpaas.common.Empty);
+  rpc UnholdCall(UnholdCallRequest) returns (imscpaas.common.Empty);
+  rpc TransferCall(TransferCallRequest) returns (CallResponse);
+  rpc GetCall(GetCallRequest) returns (CallDetail);
+  rpc ListCalls(ListCallsRequest) returns (ListCallsResponse);
+  rpc StartRecording(StartRecordingRequest) returns (RecordingResponse);
+  rpc StopRecording(StopRecordingRequest) returns (imscpaas.common.Empty);
+  rpc CreateConference(CreateConferenceRequest) returns (ConferenceResponse);
+  rpc JoinConference(JoinConferenceRequest) returns (ConferenceResponse);
+  rpc LeaveConference(LeaveConferenceRequest) returns (imscpaas.common.Empty);
+  rpc MuteParticipant(MuteParticipantRequest) returns (imscpaas.common.Empty);
+  rpc GetConference(GetConferenceRequest) returns (ConferenceDetail);
+  rpc CreateIvrFlow(CreateIvrFlowRequest) returns (IvrFlow);
+  rpc UpdateIvrFlow(UpdateIvrFlowRequest) returns (IvrFlow);
+  rpc GetIvrFlow(GetIvrFlowRequest) returns (IvrFlow);
+  rpc DeleteIvrFlow(DeleteIvrFlowRequest) returns (imscpaas.common.Empty);
+  rpc ListIvrFlows(ListIvrFlowsRequest) returns (ListIvrFlowsResponse);
+}
+
+message InitiateCallRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  string from = 4;
+  string to = 5;
+  string sip_trunk_id = 6;
+  string caller_id = 7;
+  google.protobuf.StringValue answer_url = 8;
+  google.protobuf.StringValue hangup_url = 9;
+  google.protobuf.StringValue fallback_url = 10;
+  int32 timeout_seconds = 11;
+  map<string, string> headers = 12;
+  bool record = 13;
+  string ivr_flow_id = 14;
+}
+
+message InitiateSipCallRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  string from_uri = 4;
+  string to_uri = 5;
+  string sip_trunk_id = 6;
+  string auth_username = 7;
+  string auth_password = 8;
+  google.protobuf.StringValue answer_url = 9;
+  google.protobuf.StringValue hangup_url = 10;
+  int32 timeout_seconds = 11;
+  map<string, string> sip_headers = 12;
+  bool record = 13;
+}
+
+message CallResponse {
+  string call_id = 1;
+  string sip_call_id = 2;
+  string status = 3;
+  string direction = 4;
+}
+
+message EndCallRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+  string reason = 3;
+}
+
+message MuteCallRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+}
+
+message UnmuteCallRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+}
+
+message HoldCallRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+  string hold_music_url = 3;
+}
+
+message UnholdCallRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+}
+
+message TransferCallRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+  string target = 3;
+  string transfer_type = 4;
+}
+
+message GetCallRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+}
+
+message CallDetail {
+  imscpaas.common.VoiceCall call = 1;
+  repeated CallEvent events = 2;
+  string sip_invite_sdp = 3;
+  string sip_response_sdp = 4;
+}
+
+message CallEvent {
+  string event_type = 1;
+  string event_data = 2;
+  google.protobuf.Timestamp event_time = 3;
+}
+
+message ListCallsRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  int32 page = 4;
+  int32 size = 5;
+  google.protobuf.Timestamp start_date = 6;
+  google.protobuf.Timestamp end_date = 7;
+  string status = 8;
+}
+
+message ListCallsResponse {
+  repeated imscpaas.common.VoiceCall calls = 1;
+  imscpaas.common.Pagination pagination = 2;
+}
+
+message StartRecordingRequest {
+  string tenant_id = 1;
+  string call_id = 2;
+  string recording_format = 3;
+  bool dual_channel = 4;
+}
+
+message StopRecordingRequest {
+  string tenant_id = 1;
+  string recording_id = 2;
+}
+
+message RecordingResponse {
+  string recording_id = 1;
+  string call_id = 2;
+  string status = 3;
+  string format = 4;
+  string download_url = 5;
+}
+
+message CreateConferenceRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  string friendly_name = 4;
+  bool record = 5;
+  string status_callback_url = 6;
+  int32 max_participants = 7;
+  bool muted = 8;
+  bool hold_music = 9;
+}
+
+message JoinConferenceRequest {
+  string tenant_id = 1;
+  string conference_id = 2;
+  string participant_phone = 3;
+  bool mute = 4;
+  bool deaf = 5;
+}
+
+message LeaveConferenceRequest {
+  string tenant_id = 1;
+  string conference_id = 2;
+  string participant_id = 3;
+}
+
+message MuteParticipantRequest {
+  string tenant_id = 1;
+  string conference_id = 2;
+  string participant_id = 3;
+  bool mute = 4;
+}
+
+message ConferenceResponse {
+  string conference_id = 1;
+  string friendly_name = 2;
+  string status = 3;
+  int32 participant_count = 4;
+  string recording_url = 5;
+}
+
+message GetConferenceRequest {
+  string tenant_id = 1;
+  string conference_id = 2;
+}
+
+message ConferenceDetail {
+  string conference_id = 1;
+  string friendly_name = 2;
+  string status = 3;
+  bool record = 4;
+  repeated Participant participants = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Timestamp ended_at = 7;
+}
+
+message Participant {
+  string participant_id = 1;
+  string phone = 2;
+  bool muted = 3;
+  bool deaf = 4;
+  string status = 5;
+  google.protobuf.Timestamp joined_at = 6;
+}
+
+message CreateIvrFlowRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string name = 3;
+  string greeting = 4;
+  string invalid_input_message = 5;
+  int32 max_attempts = 6;
+  int32 time_out_seconds = 7;
+  repeated IvrMenuOption menu_options = 8;
+  IvrFallback fallback = 9;
+  map<string, string> variables = 10;
+}
+
+message IvrMenuOption {
+  string digit = 1;
+  string action = 2;
+  string target = 3;
+  string message = 4;
+  string next_flow_id = 5;
+}
+
+message IvrFallback {
+  string action = 1;
+  string target = 2;
+  int32 max_retries = 3;
+}
+
+message UpdateIvrFlowRequest {
+  string tenant_id = 1;
+  string flow_id = 2;
+  string name = 3;
+  string greeting = 4;
+  string invalid_input_message = 5;
+  int32 max_attempts = 6;
+  int32 time_out_seconds = 7;
+  repeated IvrMenuOption menu_options = 8;
+  IvrFallback fallback = 9;
+}
+
+message GetIvrFlowRequest {
+  string tenant_id = 1;
+  string flow_id = 2;
+}
+
+message IvrFlow {
+  string id = 1;
+  string tenant_id = 2;
+  string organization_id = 3;
+  string name = 4;
+  string greeting = 5;
+  string invalid_input_message = 6;
+  int32 max_attempts = 7;
+  int32 time_out_seconds = 8;
+  repeated IvrMenuOption menu_options = 9;
+  IvrFallback fallback = 10;
+  string status = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+message DeleteIvrFlowRequest {
+  string tenant_id = 1;
+  string flow_id = 2;
+}
+
+message ListIvrFlowsRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message ListIvrFlowsResponse {
+  repeated IvrFlow flows = 1;
+  imscpaas.common.Pagination pagination = 2;
+}

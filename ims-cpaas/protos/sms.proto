@@ -1,0 +1,194 @@
+syntax = "proto3";
+
+package imscpaas.sms;
+
+option java_multiple_files = true;
+option java_package = "com.imscpaas.proto.sms";
+option java_outer_classname = "SmsProto";
+option go_package = "github.com/imscpaas/proto/sms";
+
+import "common.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+service SmsService {
+  rpc Send(SendSmsRequest) returns (SendSmsResponse);
+  rpc SendBulk(SendBulkSmsRequest) returns (SendBulkSmsResponse);
+  rpc Schedule(ScheduleSmsRequest) returns (ScheduleSmsResponse);
+  rpc GetMessage(GetMessageRequest) returns (GetMessageResponse);
+  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  rpc GetDeliveryStatus(GetDeliveryStatusRequest) returns (DeliveryStatus);
+  rpc ListIncomingMessages(ListIncomingMessagesRequest) returns (ListIncomingMessagesResponse);
+  rpc CreateTemplate(CreateTemplateRequest) returns (Template);
+  rpc UpdateTemplate(UpdateTemplateRequest) returns (Template);
+  rpc ListTemplates(ListTemplatesRequest) returns (ListTemplatesResponse);
+  rpc DeleteTemplate(DeleteTemplateRequest) returns (imscpaas.common.Empty);
+}
+
+message SendSmsRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  string from = 4;
+  string to = 5;
+  string body = 6;
+  repeated string media_urls = 7;
+  google.protobuf.StringValue status_callback = 8;
+  bool unicode = 9;
+  bool flash = 10;
+  string sender_id = 11;
+  map<string, string> headers = 12;
+}
+
+message SendSmsResponse {
+  string message_id = 1;
+  string status = 2;
+  int32 segment_count = 3;
+  int64 price = 4;
+  string price_unit = 5;
+}
+
+message SendBulkSmsRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  string from = 4;
+  repeated string to = 5;
+  string body = 6;
+  google.protobuf.StringValue status_callback = 7;
+  bool unicode = 8;
+  string sender_id = 9;
+  map<string, string> headers = 10;
+  int32 max_concurrent = 11;
+}
+
+message SendBulkSmsResponse {
+  string batch_id = 1;
+  int32 total_count = 2;
+  int32 accepted_count = 3;
+  int32 failed_count = 4;
+  repeated BulkMessageResult results = 5;
+}
+
+message BulkMessageResult {
+  string to = 1;
+  string message_id = 2;
+  string status = 3;
+  string error = 4;
+}
+
+message ScheduleSmsRequest {
+  SendSmsRequest message = 1;
+  google.protobuf.Timestamp schedule_at = 2;
+}
+
+message ScheduleSmsResponse {
+  string schedule_id = 1;
+  string status = 2;
+  google.protobuf.Timestamp schedule_at = 3;
+}
+
+message GetMessageRequest {
+  string tenant_id = 1;
+  string message_id = 2;
+}
+
+message GetMessageResponse {
+  imscpaas.common.SMSMessage message = 1;
+}
+
+message ListMessagesRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  int32 page = 4;
+  int32 size = 5;
+  google.protobuf.Timestamp start_date = 6;
+  google.protobuf.Timestamp end_date = 7;
+  string status = 8;
+  string direction = 9;
+}
+
+message ListMessagesResponse {
+  repeated imscpaas.common.SMSMessage messages = 1;
+  imscpaas.common.Pagination pagination = 2;
+}
+
+message GetDeliveryStatusRequest {
+  string tenant_id = 1;
+  string message_id = 2;
+}
+
+message DeliveryStatus {
+  string message_id = 1;
+  string status = 2;
+  string provider_status = 3;
+  string error_code = 4;
+  string error_message = 5;
+  google.protobuf.Timestamp delivered_at = 6;
+  int32 attempt_count = 7;
+}
+
+message ListIncomingMessagesRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  int32 page = 3;
+  int32 size = 4;
+  google.protobuf.Timestamp start_date = 5;
+  google.protobuf.Timestamp end_date = 6;
+}
+
+message ListIncomingMessagesResponse {
+  repeated imscpaas.common.SMSMessage messages = 1;
+  imscpaas.common.Pagination pagination = 2;
+}
+
+message CreateTemplateRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string name = 3;
+  string body = 4;
+  string template_type = 5;
+  repeated string variables = 6;
+  map<string, string> metadata = 7;
+}
+
+message UpdateTemplateRequest {
+  string tenant_id = 1;
+  string template_id = 2;
+  string name = 3;
+  string body = 4;
+  repeated string variables = 5;
+  map<string, string> metadata = 6;
+}
+
+message Template {
+  string id = 1;
+  string tenant_id = 2;
+  string organization_id = 3;
+  string name = 4;
+  string body = 5;
+  string template_type = 6;
+  repeated string variables = 7;
+  string status = 8;
+  map<string, string> metadata = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+}
+
+message ListTemplatesRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message ListTemplatesResponse {
+  repeated Template templates = 1;
+  imscpaas.common.Pagination pagination = 2;
+}
+
+message DeleteTemplateRequest {
+  string tenant_id = 1;
+  string template_id = 2;
+}

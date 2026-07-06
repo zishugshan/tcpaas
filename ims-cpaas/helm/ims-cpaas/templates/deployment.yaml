@@ -1,0 +1,124 @@
+{{- range $name, $service := .Values.services }}
+{{- if $service.enabled }}
+{{- $serviceName := printf "ims-cpaas-%s" $name }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $serviceName }}
+  labels:
+    {{- include "ims-cpaas.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  replicas: {{ $service.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  minReadySeconds: 15
+  revisionHistoryLimit: {{ $.Values.global.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "ims-cpaas.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $name }}
+  template:
+    metadata:
+      annotations:
+        {{- include "ims-cpaas.serviceMeshAnnotations" $ | nindent 8 }}
+        {{- include "ims-cpaas.monitoringAnnotations" $ | nindent 8 }}
+        {{- with $.Values.global.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with $service.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "ims-cpaas.podLabels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $name }}
+    spec:
+      {{- include "ims-cpaas.imagePullSecrets" $ | nindent 6 }}
+      {{- if $service.serviceAccount.create }}
+      serviceAccountName: {{ default $serviceName $service.serviceAccount.name }}
+      {{- end }}
+      {{- if $service.podSecurityContext }}
+      securityContext:
+        {{- toYaml $service.podSecurityContext | nindent 8 }}
+      {{- else }}
+      securityContext:
+        {{- toYaml $.Values.global.security.podSecurityContext | nindent 8 }}
+      {{- end }}
+      {{- if $service.affinity }}
+      affinity:
+        {{- toYaml $service.affinity | nindent 8 }}
+      {{- end }}
+      {{- if $service.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml $service.topologySpreadConstraints | nindent 8 }}
+      {{- end }}
+      {{- if $service.tolerations }}
+      tolerations:
+        {{- toYaml $service.tolerations | nindent 8 }}
+      {{- end }}
+      {{- if $service.nodeSelector }}
+      nodeSelector:
+        {{- toYaml $service.nodeSelector | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: {{ $name }}
+          image: "{{ $service.image.repository }}:{{ $service.image.tag }}"
+          imagePullPolicy: {{ $service.image.pullPolicy }}
+          {{- if $service.containerSecurityContext }}
+          securityContext:
+            {{- toYaml $service.containerSecurityContext | nindent 12 }}
+          {{- else }}
+          securityContext:
+            {{- toYaml $.Values.global.security.containerSecurityContext | nindent 12 }}
+          {{- end }}
+          {{- include "ims-cpaas.probes" $service | nindent 10 }}
+          ports:
+            - name: http
+              containerPort: {{ $service.service.port }}
+              protocol: TCP
+            {{- if $service.service.extraPorts }}
+            {{- range $service.service.extraPorts }}
+            - name: {{ .name }}
+              containerPort: {{ .targetPort | default .port }}
+              protocol: {{ default "TCP" .protocol }}
+            {{- end }}
+            {{- end }}
+          {{- if $service.env }}
+          env:
+            {{- range $service.env }}
+            - name: {{ .name }}
+              value: {{ .value | quote }}
+            {{- end }}
+          {{- end }}
+          {{- if $service.envFrom }}
+          envFrom:
+            {{- range $service.envFrom }}
+            - {{ toYaml . | nindent 14 }}
+            {{- end }}
+          {{- end }}
+          {{- if or $service.resources.requests $service.resources.limits }}
+          resources:
+            {{- toYaml $service.resources | nindent 12 }}
+          {{- end }}
+          {{- if $service.volumeMounts }}
+          volumeMounts:
+            {{- toYaml $service.volumeMounts | nindent 12 }}
+          {{- end }}
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - sleep 15
+      {{- if $service.volumes }}
+      volumes:
+        {{- toYaml $service.volumes | nindent 8 }}
+      {{- end }}
+{{- end }}
+{{- end }}

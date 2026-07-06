@@ -1,0 +1,1686 @@
+# =============================================================================
+# IMS Cloud CPaaS Platform - Global Configuration
+# =============================================================================
+global:
+  environment: production
+  region: us-east-1
+  clusterName: ims-cpaas-cluster
+  imageRegistry: registry.example.com
+  imagePullSecrets:
+    - name: regcred
+  revisionHistoryLimit: 3
+  podAnnotations: {}
+  commonLabels:
+    platform: ims-cpaas
+    team: platform
+    managed-by: helm
+
+  # --- Service Mesh ---
+  serviceMesh:
+    enabled: false
+    provider: linkerd  # linkerd or istio
+    sidecarInject: true
+    mtls: true
+
+  # --- Monitoring ---
+  monitoring:
+    enabled: true
+    podAnnotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/path: /metrics
+      prometheus.io/port: "8080"
+
+  # --- Security ---
+  security:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      fsGroup: 1001
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      privileged: false
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      capabilities:
+        drop:
+          - ALL
+
+  # --- Tags: enable/disable service groups ---
+  tags:
+    core: true
+    api: true
+    sip: true
+    messaging: true
+    media: true
+    logging: true
+    monitoring: true
+    database: true
+    cache: true
+    storage: true
+    authn: true
+
+  # --- TLS ---
+  tls:
+    enabled: true
+    certManager:
+      enabled: true
+      issuer:
+        name: letsencrypt-prod
+        kind: ClusterIssuer
+        email: ops@example.com
+
+# =============================================================================
+# Services
+# =============================================================================
+services:
+  # --- API Gateway ---
+  api-gateway:
+    enabled: true
+    tags:
+      - core
+      - api
+    replicaCount: 3
+    image:
+      repository: ims-cpaas/api-gateway
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+      annotations:
+        service.beta.kubernetes.io/aws-load-balancer-type: nlb
+        service.beta.kubernetes.io/aws-load-balancer-cross-zone-load-balancing-enabled: "true"
+    ingress:
+      enabled: true
+      hostname: api.ims-cpaas.example.com
+      path: /
+      pathType: Prefix
+      tls: true
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+        nginx.ingress.kubernetes.io/ssl-redirect: "true"
+        nginx.ingress.kubernetes.io/proxy-body-size: 50m
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    resources:
+      requests:
+        cpu: 500m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 2Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 3
+      maxReplicas: 20
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: "50%"
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - api-gateway
+              topologyKey: kubernetes.io/hostname
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: api-gateway
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms512m -Xmx2g -XX:+UseG1GC -XX:+UseContainerSupport"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+      - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+        value: health,metrics,prometheus
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    serviceAccount:
+      create: true
+      name: api-gateway
+      annotations: {}
+    podSecurityContext: {}
+    containerSecurityContext: {}
+    volumes: []
+    volumeMounts:
+      - name: tmp
+        mountPath: /tmp
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+      startup:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 10
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 30
+
+  # --- IMS Adapter ---
+  ims-adapter:
+    enabled: true
+    tags:
+      - core
+      - sip
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/ims-adapter
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+      extraPorts:
+        - name: sip-udp
+          port: 5060
+          protocol: UDP
+          targetPort: 5060
+        - name: sip-tcp
+          port: 5060
+          protocol: TCP
+          targetPort: 5060
+        - name: sip-tls
+          port: 5061
+          protocol: TCP
+          targetPort: 5061
+        - name: diameter
+          port: 3868
+          protocol: TCP
+          targetPort: 3868
+        - name: grpc
+          port: 50051
+          protocol: TCP
+          targetPort: 50051
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 4000m
+        memory: 4Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPU: 75
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                    - ims-adapter
+            topologyKey: kubernetes.io/hostname
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms1g -Xmx4g -XX:+UseG1GC -XX:+UseContainerSupport"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+      - name: IMS_SIP_PORT
+        value: "5060"
+      - name: IMS_DIAMETER_PORT
+        value: "3868"
+      - name: IMS_GRPC_PORT
+        value: "50051"
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    serviceAccount:
+      create: true
+      name: ims-adapter
+    podSecurityContext: {}
+    containerSecurityContext:
+      capabilities:
+        add:
+          - NET_BIND_SERVICE
+        drop:
+          - ALL
+    volumes: []
+    volumeMounts: []
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 45
+        periodSeconds: 15
+        timeoutSeconds: 10
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      startup:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 30
+
+  # --- Auth Service ---
+  auth:
+    enabled: true
+    tags:
+      - core
+      - authn
+    replicaCount: 3
+    image:
+      repository: ims-cpaas/auth
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: true
+      hostname: auth.ims-cpaas.example.com
+      path: /
+      pathType: Prefix
+      tls: true
+    resources:
+      requests:
+        cpu: 300m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 3
+      maxReplicas: 15
+      targetCPU: 70
+      targetMemory: 75
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: "50%"
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - auth
+              topologyKey: kubernetes.io/hostname
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms256m -Xmx1g -XX:+UseG1GC -XX:+UseContainerSupport"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+      - secretRef:
+          name: ims-cpaas-auth-secrets
+    serviceAccount:
+      create: true
+      name: auth
+    volumes:
+      - name: jwt-keys
+        secret:
+          secretName: ims-cpaas-jwt-keys
+          defaultMode: 0400
+    volumeMounts:
+      - name: tmp
+        mountPath: /tmp
+      - name: jwt-keys
+        mountPath: /etc/ims-cpaas/jwt
+        readOnly: true
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+      startup:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 10
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 30
+
+  # --- Call Control Service ---
+  call-control:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/call-control
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 300m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 2Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - call-control
+              topologyKey: kubernetes.io/hostname
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms256m -Xmx2g -XX:+UseG1GC -XX:+UseContainerSupport"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+      startup:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 10
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 30
+
+  # --- Media Server ---
+  media-server:
+    enabled: true
+    tags:
+      - core
+      - media
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/media-server
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+      extraPorts:
+        - name: rtp
+          port: 10000
+          protocol: UDP
+          targetPort: 10000
+        - name: rtcp
+          port: 10001
+          protocol: UDP
+          targetPort: 10001
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 1000m
+        memory: 1Gi
+      limits:
+        cpu: 4000m
+        memory: 4Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 20
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - media-server
+              topologyKey: kubernetes.io/hostname
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms1g -Xmx4g -XX:+UseG1GC -XX:+UseContainerSupport"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+      - name: RTP_PORT_RANGE
+        value: "10000-20000"
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 45
+        periodSeconds: 15
+        timeoutSeconds: 10
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      startup:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 15
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 30
+
+  # --- Messaging Service ---
+  messaging:
+    enabled: true
+    tags:
+      - core
+      - messaging
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/messaging
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 300m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 15
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms256m -Xmx1g -XX:+UseG1GC -XX:+UseContainerSupport"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- SMS Service ---
+  sms:
+    enabled: true
+    tags:
+      - core
+      - messaging
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/sms
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms128m -Xmx512m -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Provisioning Service ---
+  provisioning:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/provisioning
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 8
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms128m -Xmx512m -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Billing Service ---
+  billing:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/billing
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 300m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 8
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms256m -Xmx1g -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Number Management ---
+  number-management:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/number-management
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 8
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms128m -Xmx512m -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Recording Service ---
+  recording:
+    enabled: true
+    tags:
+      - media
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/recording
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms512m -Xmx4g -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- WebRTC Gateway ---
+  webrtc-gateway:
+    enabled: true
+    tags:
+      - media
+      - api
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/webrtc-gateway
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+      extraPorts:
+        - name: turn
+          port: 3478
+          protocol: UDP
+          targetPort: 3478
+        - name: turns
+          port: 5349
+          protocol: TCP
+          targetPort: 5349
+    ingress:
+      enabled: true
+      hostname: webrtc.ims-cpaas.example.com
+      path: /
+      pathType: Prefix
+      tls: true
+    resources:
+      requests:
+        cpu: 500m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 2Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 15
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms256m -Xmx2g -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Presence Service ---
+  presence:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/presence
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 8
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms128m -Xmx512m -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Group Chat ---
+  group-chat:
+    enabled: true
+    tags:
+      - messaging
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/group-chat
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 8
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms128m -Xmx512m -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Notification Service ---
+  notification:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/notification
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms128m -Xmx512m -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Analytics Service ---
+  analytics:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/analytics
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: false
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 8
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms512m -Xmx4g -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+  # --- Admin Service ---
+  admin:
+    enabled: true
+    tags:
+      - core
+    replicaCount: 2
+    image:
+      repository: ims-cpaas/admin
+      tag: latest
+      pullPolicy: IfNotPresent
+    service:
+      type: ClusterIP
+      port: 8080
+    ingress:
+      enabled: true
+      hostname: admin.ims-cpaas.example.com
+      path: /
+      pathType: Prefix
+      tls: true
+    resources:
+      requests:
+        cpu: 200m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPU: 70
+      targetMemory: 80
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1
+    env:
+      - name: JAVA_OPTS
+        value: "-Xms128m -Xmx512m -XX:+UseG1GC"
+      - name: SPRING_PROFILES_ACTIVE
+        value: k8s
+    envFrom:
+      - configMapRef:
+          name: ims-cpaas-shared-config
+      - secretRef:
+          name: ims-cpaas-shared-secrets
+      - secretRef:
+          name: ims-cpaas-admin-secrets
+    probes:
+      liveness:
+        httpGet:
+          path: /actuator/health/liveness
+          port: http
+        initialDelaySeconds: 30
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      readiness:
+        httpGet:
+          path: /actuator/health/readiness
+          port: http
+        initialDelaySeconds: 20
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 2
+
+# =============================================================================
+# Infrastructure
+# =============================================================================
+postgresql:
+  enabled: true
+  fullnameOverride: ims-cpaas-postgresql
+  auth:
+    postgresPassword: ""
+    username: ims_cpaas
+    password: ""
+    database: ims_cpaas
+    existingSecret: ims-cpaas-db-secrets
+  primary:
+    service:
+      ports:
+        postgresql: 5432
+    persistence:
+      enabled: true
+      size: 100Gi
+      storageClass: gp3
+      accessModes:
+        - ReadWriteOnce
+    resources:
+      requests:
+        cpu: 1000m
+        memory: 2Gi
+      limits:
+        cpu: 4000m
+        memory: 8Gi
+    initdb:
+      scripts:
+        init.sql: |
+          CREATE SCHEMA IF NOT EXISTS ims_cpaas;
+          CREATE SCHEMA IF NOT EXISTS auth;
+          CREATE SCHEMA IF NOT EXISTS billing;
+
+redis:
+  enabled: true
+  fullnameOverride: ims-cpaas-redis
+  auth:
+    enabled: true
+    password: ""
+    existingSecret: ims-cpaas-redis-secrets
+    existingSecretPasswordKey: redis-password
+  architecture: replication
+  master:
+    count: 1
+    persistence:
+      enabled: true
+      size: 20Gi
+      storageClass: gp3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+  replica:
+    replicaCount: 2
+    persistence:
+      enabled: true
+      size: 20Gi
+      storageClass: gp3
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+
+kafka:
+  enabled: true
+  fullnameOverride: ims-cpaas-kafka
+  listeners:
+    client:
+      protocol: PLAINTEXT
+    controller:
+      protocol: PLAINTEXT
+    interbroker:
+      protocol: PLAINTEXT
+  persistence:
+    enabled: true
+    size: 100Gi
+    storageClass: gp3
+    accessModes:
+      - ReadWriteOnce
+  resources:
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+  controller:
+    replicaCount: 3
+  metrics:
+    kafka:
+      enabled: true
+    jmx:
+      enabled: true
+
+opensearch:
+  enabled: true
+  fullnameOverride: ims-cpaas-opensearch
+  singleNode: false
+  persistence:
+    enabled: true
+    size: 200Gi
+    storageClass: gp3
+  resources:
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+  config:
+    opensearch.yml:
+      discovery.type: zen
+      plugins.security.disabled: false
+
+minio:
+  enabled: true
+  fullnameOverride: ims-cpaas-minio
+  persistence:
+    enabled: true
+    size: 200Gi
+    storageClass: gp3
+  buckets:
+    - name: recordings
+      policy: none
+      purge: false
+    - name: voicemail
+      policy: none
+      purge: false
+    - name: logs
+      policy: none
+      purge: false
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+  auth:
+    rootUser: admin
+    rootPassword: ""
+    existingSecret: ims-cpaas-minio-secrets
+
+# =============================================================================
+# Monitoring Stack
+# =============================================================================
+prometheus:
+  enabled: true
+  fullnameOverride: ims-cpaas-prometheus
+  serviceMonitor:
+    enabled: true
+    interval: 30s
+    scrapeTimeout: 10s
+    relabelings: []
+    metricRelabelings: []
+  rules:
+    enabled: true
+    groups:
+      - name: ims-cpaas-alerts
+        interval: 30s
+        rules:
+          - alert: HighErrorRate
+            expr: rate(http_server_requests_seconds_count{status=~"5.."}[5m]) / rate(http_server_requests_seconds_count[5m]) > 0.05
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "High error rate on {{ $labels.service }}"
+          - alert: HighLatency
+            expr: histogram_quantile(0.95, rate(http_server_requests_seconds_bucket[5m])) > 2
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High latency on {{ $labels.service }}"
+          - alert: PodDown
+            expr: up == 0
+            for: 2m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Pod {{ $labels.pod }} is down"
+          - alert: LowReplicas
+            expr: kube_deployment_status_replicas_available / kube_deployment_spec_replicas < 0.5
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Less than 50% replicas available for {{ $labels.deployment }}"
+          - alert: DiskSpaceLow
+            expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.1
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: "Disk space below 10% on {{ $labels.node }}"
+          - alert: CPULoadHigh
+            expr: rate(node_cpu_seconds_total{mode="idle"}[5m]) < 0.1
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: "CPU load high on {{ $labels.node }}"
+  alertmanager:
+    enabled: true
+    persistence:
+      enabled: true
+      size: 10Gi
+
+grafana:
+  enabled: true
+  fullnameOverride: ims-cpaas-grafana
+  dashboards:
+    enabled: true
+    label: grafana_dashboard
+    labelValue: "1"
+  datasources:
+    enabled: true
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        url: http://ims-cpaas-prometheus:9090
+        access: proxy
+        isDefault: true
+      - name: Loki
+        type: loki
+        url: http://ims-cpaas-loki:3100
+        access: proxy
+      - name: Tempo
+        type: tempo
+        url: http://ims-cpaas-tempo:3200
+        access: proxy
+  persistence:
+    enabled: true
+    size: 10Gi
+  ingress:
+    enabled: true
+    hostname: grafana.ims-cpaas.example.com
+    tls: true
+
+loki:
+  enabled: true
+  fullnameOverride: ims-cpaas-loki
+  persistence:
+    enabled: true
+    size: 50Gi
+    storageClass: gp3
+  config:
+    auth_enabled: false
+
+tempo:
+  enabled: true
+  fullnameOverride: ims-cpaas-tempo
+  persistence:
+    enabled: true
+    size: 20Gi
+    storageClass: gp3
+
+# =============================================================================
+# Ingress Configuration
+# =============================================================================
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 50m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "Authorization, Content-Type, X-Requested-With"
+  tls:
+    - hosts:
+        - "*.ims-cpaas.example.com"
+      secretName: ims-cpaas-wildcard-tls
+
+# =============================================================================
+# Service Mesh (Linkerd / Istio)
+# =============================================================================
+serviceMesh:
+  enabled: false
+  provider: linkerd
+  annotations:
+    linkerd.io/inject: enabled
+  mtls:
+    mode: strict
+  trafficPolicy:
+    tls:
+      mode: ISTIO_MUTUAL
+
+# =============================================================================
+# Global Settings (used in templates)
+# =============================================================================
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPU: 80
+  targetMemory: 80
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+networkPolicy:
+  enabled: true
+  ingress:
+    enabled: true
+  egress:
+    enabled: true
+    dns: true
+    ports:
+      - port: 443
+        protocol: TCP
+      - port: 80
+        protocol: TCP
+      - port: 5432
+        protocol: TCP
+      - port: 6379
+        protocol: TCP
+      - port: 9092
+        protocol: TCP
+      - port: 9200
+        protocol: TCP
+
+extraEnvVars: []
+extraEnvVarsCM: {}
+extraEnvVarsSecret: {}
+
+lifecycle:
+  preStop:
+    exec:
+      command:
+        - /bin/sh
+        - -c
+        - sleep 10

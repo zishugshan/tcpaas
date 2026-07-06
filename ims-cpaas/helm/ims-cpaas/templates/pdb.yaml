@@ -1,0 +1,23 @@
+{{- range $name, $service := .Values.services }}
+{{- if and $service.enabled $service.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ printf "ims-cpaas-%s" $name }}
+  labels:
+    {{- include "ims-cpaas.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  {{- if $service.podDisruptionBudget.minAvailable }}
+  minAvailable: {{ $service.podDisruptionBudget.minAvailable }}
+  {{- end }}
+  {{- if $service.podDisruptionBudget.maxUnavailable }}
+  maxUnavailable: {{ $service.podDisruptionBudget.maxUnavailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "ims-cpaas.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $name }}
+{{- end }}
+{{- end }}

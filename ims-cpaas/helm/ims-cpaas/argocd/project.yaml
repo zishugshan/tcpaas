@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: ims-cpaas
+  namespace: argocd
+spec:
+  description: IMS Cloud CPaaS Platform
+  sourceRepos:
+    - https://github.com/yourorg/ims-cpaas
+  destinations:
+    - namespace: ims-cpaas
+      server: https://kubernetes.default.svc
+    - namespace: ims-cpaas-dev
+      server: https://kubernetes.default.svc
+    - namespace: ims-cpaas-staging
+      server: https://kubernetes.default.svc
+    - namespace: ims-cpaas-prod
+      server: https://kubernetes.default.svc
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'
+  namespaceResourceWhitelist:
+    - group: '*'
+      kind: '*'
+  roles:
+    - name: admin
+      description: Admin privileges for ims-cpaas
+      policies:
+        - p, proj:ims-cpaas:admin, applications, *, ims-cpaas/*, allow
+      groups:
+        - ims-cpaas-admins
+    - name: viewer
+      description: Read-only access
+      policies:
+        - p, proj:ims-cpaas:viewer, applications, get, ims-cpaas/*, allow
+      groups:
+        - ims-cpaas-viewers
+  orphanedResources:
+    warn: true

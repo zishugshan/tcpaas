@@ -1,0 +1,493 @@
+server:
+  port: 8080
+  shutdown: graceful
+  netty:
+    connection-timeout: 10s
+  compression:
+    enabled: true
+    mime-types: application/json,application/x-protobuf
+
+spring:
+  application:
+    name: ims-adapter
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+      write-durations-as-timestamps: false
+      fail-on-empty-beans: false
+    deserialization:
+      fail-on-unknown-properties: false
+    default-property-inclusion: non_null
+    date-format: yyyy-MM-dd'T'HH:mm:ss.SSSZ
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  threads:
+    virtual:
+      enabled: false
+
+grpc:
+  server:
+    port: 50051
+    max-inbound-message-size: 16777216
+    max-inbound-metadata-size: 65536
+    keepalive-time: 60
+    keepalive-timeout: 20
+    permit-keepalive-without-calls: true
+    enable-reflection: true
+
+eureka:
+  instance:
+    hostname: ${HOSTNAME:localhost}
+    instance-id: ${spring.application.name}:${random.value}
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    metadata-map:
+      grpc-port: 50051
+      management.port: ${management.server.port:8080}
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    fetch-registry: true
+    register-with-eureka: true
+    healthcheck:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,env,loggers
+    enabled-by-default: true
+  endpoint:
+    health:
+      show-details: always
+      show-components: always
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    export:
+      prometheus:
+        enabled: true
+        step: 15s
+  health:
+    readinessstate:
+      enabled: true
+    livenessstate:
+      enabled: true
+    redis:
+      enabled: true
+    kafka:
+      enabled: true
+
+sip:
+  stack:
+    enabled: true
+    transport:
+      udp:
+        enabled: true
+        port: 5060
+        bind-address: 0.0.0.0
+      tcp:
+        enabled: true
+        port: 5062
+        bind-address: 0.0.0.0
+      tls:
+        enabled: true
+        port: 5061
+        bind-address: 0.0.0.0
+        key-store: classpath:certs/sip-keystore.jks
+        key-store-password: ${SIP_TLS_PASSWORD:changeit}
+        trust-store: classpath:certs/sip-truststore.jks
+        trust-store-password: ${SIP_TLS_PASSWORD:changeit}
+    thread-pool:
+      core-size: 16
+      max-size: 64
+      queue-capacity: 10000
+      keep-alive-seconds: 60
+    timeouts:
+      timer-t1: 500
+      timer-t2: 4000
+      timer-t4: 5000
+      timer-td: 32000
+    outbound-proxy: ""
+    retry:
+      max-attempts: 3
+      backoff-initial: 1000
+      backoff-multiplier: 2.0
+      backoff-max: 10000
+
+diameter:
+  stack:
+    enabled: true
+    local:
+      host: ${HOSTNAME:localhost}
+      realm: tcpaas.ims.com
+      ip: ${DIAMETER_IP:0.0.0.0}
+      port: 3868
+      vendor-id: 10415
+      product-name: TCPaaS-IMS-Adapter
+      origin-host: ims-adapter.tcpaas.ims.com
+      origin-realm: tcpaas.ims.com
+      auth-application-id: 16777216
+      acct-application-id: 16777217
+      vendor-specific-application-id: 10415
+    peer:
+      hss:
+        host: hss.tcpaas.ims.com
+        realm: tcpaas.ims.com
+        port: 3868
+        ip: ${HSS_HOST:hss.tcpaas.ims.com}
+      scscf:
+        host: scscf.tcpaas.ims.com
+        realm: tcpaas.ims.com
+        port: 3868
+        ip: ${SCSCF_HOST:scscf.tcpaas.ims.com}
+      icscf:
+        host: icscf.tcpaas.ims.com
+        realm: tcpaas.ims.com
+        port: 3868
+        ip: ${ICSCF_HOST:icscf.tcpaas.ims.com}
+    thread-pool:
+      core-size: 8
+      max-size: 32
+    timeouts:
+      connection: 5000
+      request: 10000
+      answer: 10000
+      watchdog-interval: 30000
+    retry:
+      max-attempts: 3
+      backoff-initial: 1000
+      backoff-multiplier: 2.0
+      backoff-max: 10000
+
+ims:
+  home-domain: ims.mnc034.mcc404.3gppnetwork.org
+  pcscf:
+    url: "10.109.255.218:5060/udp"
+  network:
+    nodes:
+      - id: pcscf-01
+        type: P_CSCF
+        host: 10.109.255.218
+        port: 5060
+        transport: UDP
+        weight: 10
+        priority: 1
+        diameter-host: 10.109.255.218
+        diameter-port: 3868
+      - id: pcscf-02
+        type: P_CSCF
+        host: pcscf-02.tcpaas.ims.com
+        port: 5060
+        transport: UDP
+        weight: 10
+        priority: 2
+        diameter-host: pcscf-02.tcpaas.ims.com
+        diameter-port: 3868
+      - id: icscf-01
+        type: I_CSCF
+        host: icscf-01.tcpaas.ims.com
+        port: 5060
+        transport: UDP
+        weight: 10
+        priority: 1
+        diameter-host: icscf-01.tcpaas.ims.com
+        diameter-port: 3868
+      - id: scscf-01
+        type: S_CSCF
+        host: scscf-01.tcpaas.ims.com
+        port: 5060
+        transport: UDP
+        weight: 10
+        priority: 1
+        diameter-host: scscf-01.tcpaas.ims.com
+        diameter-port: 3868
+      - id: hss-01
+        type: HSS
+        host: hss-01.tcpaas.ims.com
+        port: 3868
+        transport: TCP
+        weight: 10
+        priority: 1
+        diameter-host: hss-01.tcpaas.ims.com
+        diameter-port: 3868
+      - id: as-01
+        type: AS
+        host: as-01.tcpaas.ims.com
+        port: 5060
+        transport: UDP
+        weight: 5
+        priority: 1
+        diameter-host: as-01.tcpaas.ims.com
+        diameter-port: 3868
+    discovery:
+      type: eureka
+      interval: 30000
+    load-balancer: least_connections
+
+  registration:
+    max-expires: 3600
+    min-expires: 300
+    default-expires: 3600
+    cache-ttl: 300
+    authentication-realm: tcpaas.ims.com
+    authentication-qop: auth
+
+  media:
+    rtp-port-range:
+      start: 10000
+      end: 20000
+    rtp-timeout: 300
+    relay:
+      enabled: true
+      host: ${MEDIA_RELAY_HOST:127.0.0.1}
+      rtp-port: ${MEDIA_RELAY_RTP_PORT:25000}
+      rtcp-port: ${MEDIA_RELAY_RTCP_PORT:25001}
+      srtp-enabled: true
+    codecs:
+      - PCMU
+      - PCMA
+      - G729
+      - G722
+      - H264
+      - VP8
+    srtp:
+      crypto: AES_CM_128_HMAC_SHA1_80
+      keying: SDES
+
+  enum:
+    default-domain: e164.tcpaas.ims.com
+    dns-timeout: 5000
+    cache-ttl: 3600
+    dns-servers:
+      - ${ENUM_DNS_SERVER:127.0.0.1}
+
+  charging:
+    enabled: true
+    mode: offline
+    ro:
+      enabled: true
+      destination-realm: tcpaas.ims.com
+      service-context-id: "32260@3gpp.org"
+    rf:
+      enabled: true
+
+  emergency:
+    enabled: true
+    numbers:
+      - "112"
+      - "911"
+      - "999"
+      - "110"
+      - "119"
+
+kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  producer:
+    client-id: ims-adapter-producer
+    acks: all
+    retries: 3
+    compression-type: snappy
+    batch-size: 16384
+    linger-ms: 5
+    buffer-memory: 33554432
+    key-serializer: org.apache.kafka.common.serialization.StringSerializer
+    value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    properties:
+      enable.idempotence: true
+      max.in.flight.requests.per.connection: 5
+  consumer:
+    client-id: ims-adapter-consumer
+    group-id: ims-adapter-group
+    auto-offset-reset: earliest
+    enable-auto-commit: false
+    max-poll-records: 500
+    key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+    properties:
+      spring.json.trusted.packages: com.tcpaas.ims.adapter.*
+      spring.json.type.mapping: >-
+        ims-event:com.tcpaas.ims.adapter.event.ImsEvent
+  listener:
+    ack-mode: manual_immediate
+    concurrency: 3
+  topics:
+    ims-registration: ims.registration
+    ims-call: ims.call
+    ims-media: ims.media
+    ims-charging: ims.charging
+    ims-diameter: ims.diameter
+    ims-system: ims.system
+
+redis:
+  host: ${REDIS_HOST:localhost}
+  port: ${REDIS_PORT:6379}
+  password: ${REDIS_PASSWORD:}
+  timeout: 5000
+  connect-timeout: 5000
+  lettuce:
+    pool:
+      max-active: 16
+      max-idle: 8
+      min-idle: 4
+      max-wait: 3000
+    cluster:
+      refresh:
+        period: 60000
+  cluster:
+    max-redirects: 3
+
+opentelemetry:
+  exporter:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318}
+      protocol: http/protobuf
+  traces:
+    exporter: otlp
+    sampler: parentbased_always_on
+  metrics:
+    exporter: otlp
+  logs:
+    exporter: otlp
+
+resilience4j:
+  retry:
+    configs:
+      default:
+        max-attempts: 3
+        wait-duration: 500ms
+        retry-exceptions:
+          - java.io.IOException
+          - java.net.ConnectException
+          - java.util.concurrent.TimeoutException
+    instances:
+      sip-retry:
+        base-config: default
+        max-attempts: 3
+        wait-duration: 1s
+      diameter-retry:
+        base-config: default
+        max-attempts: 3
+        wait-duration: 1s
+      media-retry:
+        base-config: default
+        max-attempts: 2
+        wait-duration: 500ms
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+    instances:
+      sip-circuit-breaker:
+        base-config: default
+      diameter-circuit-breaker:
+        base-config: default
+      media-circuit-breaker:
+        base-config: default
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 10s
+        cancel-running-future: true
+    instances:
+      sip-timelimiter:
+        base-config: default
+        timeout-duration: 30s
+      diameter-timelimiter:
+        base-config: default
+        timeout-duration: 15s
+
+logging:
+  level:
+    com.tcpaas.ims: DEBUG
+    com.tcpaas.ims.adapter.sip: TRACE
+    com.tcpaas.ims.adapter.diameter: TRACE
+    org.springframework: INFO
+    io.grpc: INFO
+    org.apache.kafka: WARN
+    io.lettuce: INFO
+    org.jdiameter: DEBUG
+    javax.sip: TRACE
+  pattern:
+    console: "%d{ISO8601} [%thread] %-5level %logger{36} [%X{traceId:-},%X{spanId:-}] - %msg%n"
+    file: "%d{ISO8601} [%thread] %-5level %logger{36} [%X{traceId:-},%X{spanId:-}] - %msg%n"
+  file:
+    name: logs/ims-adapter.log
+    max-size: 100MB
+    max-history: 7
+    total-size-cap: 1GB
+
+---
+spring:
+  config:
+    activate:
+      on-profile: dev
+sip:
+  stack:
+    transport:
+      tls:
+        enabled: false
+diameter:
+  stack:
+    local:
+      port: 3868
+ims:
+  network:
+    discovery:
+      type: static
+logging:
+  level:
+    com.tcpaas.ims: DEBUG
+
+---
+spring:
+  config:
+    activate:
+      on-profile: staging
+sip:
+  stack:
+    timeouts:
+      timer-t1: 300
+      timer-t2: 2000
+ims:
+  network:
+    nodes:
+      - id: hss-01
+        type: HSS
+        host: hss.staging.tcpaas.ims.com
+        port: 3868
+kafka:
+  bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka.staging:9092}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+sip:
+  stack:
+    transport:
+      tls:
+        enabled: true
+    thread-pool:
+      core-size: 32
+      max-size: 128
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+logging:
+  level:
+    com.tcpaas.ims: INFO
+    com.tcpaas.ims.adapter.sip: DEBUG
+    com.tcpaas.ims.adapter.diameter: DEBUG

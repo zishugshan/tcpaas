@@ -1,0 +1,550 @@
+syntax = "proto3";
+
+package imscpaas.ims;
+
+option java_multiple_files = true;
+option java_package = "com.imscpaas.proto.ims";
+option java_outer_classname = "ImsAdapterProto";
+option go_package = "github.com/imscpaas/proto/ims";
+
+import "common.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+service ImsAdapter {
+  // SIP Registration
+  rpc RegisterSipEndpoint(RegisterSipRequest) returns (RegisterSipResponse);
+  rpc DeregisterSipEndpoint(DeregisterSipRequest) returns (imscpaas.common.Empty);
+  rpc QueryRegistration(QueryRegistrationRequest) returns (RegistrationStatus);
+
+  // SIP Session/Call Control
+  rpc CreateSipSession(CreateSipSessionRequest) returns (SipSession);
+  rpc TerminateSipSession(TerminateSipSessionRequest) returns (imscpaas.common.Empty);
+  rpc ModifySipSession(ModifySipSessionRequest) returns (SipSession);
+  rpc GetSipSession(GetSipSessionRequest) returns (SipSession);
+  rpc ListSipSessions(ListSipSessionsRequest) returns (ListSipSessionsResponse);
+
+  // IMS Registration
+  rpc RegisterImsSubscriber(RegisterImsSubscriberRequest) returns (RegisterImsSubscriberResponse);
+  rpc DeregisterImsSubscriber(DeregisterImsSubscriberRequest) returns (imscpaas.common.Empty);
+  rpc GetImsSubscriberStatus(GetImsSubscriberStatusRequest) returns (ImsSubscriberStatus);
+
+  // Diameter Operations
+  rpc SendDiameterRequest(SendDiameterRequest) returns (DiameterResponse);
+  rpc DiameterMultimediaAuth(DiameterMultimediaAuthRequest) returns (DiameterMultimediaAuthResponse);
+  rpc DiameterUpdateLocation(DiameterUpdateLocationRequest) returns (DiameterUpdateLocationResponse);
+  rpc DiameterCancelLocation(DiameterCancelLocationRequest) returns (imscpaas.common.Empty);
+  rpc DiameterInsertSubscriberData(DiameterInsertSubscriberDataRequest) returns (DiameterInsertSubscriberDataResponse);
+  rpc DiameterDeleteSubscriberData(DiameterDeleteSubscriberDataRequest) returns (imscpaas.common.Empty);
+  rpc DiameterAuth(DiameterAuthRequest) returns (DiameterAuthResponse);
+
+  // Media Control
+  rpc CreateMediaSession(CreateMediaSessionRequest) returns (MediaSession);
+  rpc DestroyMediaSession(DestroyMediaSessionRequest) returns (imscpaas.common.Empty);
+  rpc BridgeMediaSessions(BridgeMediaSessionsRequest) returns (MediaBridge);
+  rpc PlayMedia(PlayMediaRequest) returns (PlayMediaResponse);
+  rpc StopMedia(StopMediaRequest) returns (imscpaas.common.Empty);
+
+  // SBC / RTP Proxy
+  rpc AllocateRtpPort(AllocateRtpPortRequest) returns (RtpAllocation);
+  rpc ReleaseRtpPort(ReleaseRtpPortRequest) returns (imscpaas.common.Empty);
+  rpc CreateRtpRelay(CreateRtpRelayRequest) returns (RtpRelay);
+  rpc DestroyRtpRelay(DestroyRtpRelayRequest) returns (imscpaas.common.Empty);
+
+  // ENUM / Number Translation
+  rpc EnumLookup(EnumLookupRequest) returns (EnumLookupResponse);
+  rpc NumberAnalysis(NumberAnalysisRequest) returns (NumberAnalysisResponse);
+
+  // Health / Status
+  rpc GetImsNetworkStatus(GetImsNetworkStatusRequest) returns (ImsNetworkStatus);
+  rpc GetImsNodeStatus(GetImsNodeStatusRequest) returns (ImsNodeStatus);
+}
+
+// SIP Registration
+message RegisterSipRequest {
+  string tenant_id = 1;
+  string username = 2;
+  string domain = 3;
+  string password = 4;
+  string contact_uri = 5;
+  int32 expires_seconds = 6;
+  string realm = 7;
+  string user_agent = 8;
+  map<string, string> extra_headers = 9;
+}
+
+message RegisterSipResponse {
+  string sip_registration_id = 1;
+  string call_id = 2;
+  string from_tag = 3;
+  string to_tag = 4;
+  int32 expires_seconds = 5;
+  string server_uri = 6;
+  RegistrationStatus status = 7;
+}
+
+message DeregisterSipRequest {
+  string tenant_id = 1;
+  string sip_registration_id = 2;
+  string username = 3;
+  string domain = 4;
+}
+
+message QueryRegistrationRequest {
+  string tenant_id = 1;
+  string username = 2;
+  string domain = 3;
+}
+
+message RegistrationStatus {
+  bool registered = 1;
+  string aor = 2;
+  repeated ContactBinding contacts = 3;
+  google.protobuf.Timestamp expires_at = 4;
+}
+
+message ContactBinding {
+  string contact_uri = 1;
+  string call_id = 2;
+  int32 cseq = 3;
+  int32 expires_seconds = 4;
+  int32 priority = 5;
+  string user_agent = 6;
+  google.protobuf.Timestamp last_updated = 7;
+}
+
+// SIP Session / Call Control
+message CreateSipSessionRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string project_id = 3;
+  string from_uri = 4;
+  string to_uri = 5;
+  string from_display_name = 6;
+  string to_display_name = 7;
+  string sip_trunk_id = 8;
+  string auth_username = 9;
+  string auth_password = 10;
+  string route_via = 11;
+  map<string, string> sip_headers = 12;
+  string sdp_body = 13;
+  int32 timeout_seconds = 14;
+  CallbackUrls callbacks = 15;
+}
+
+message CallbackUrls {
+  string answer_callback = 1;
+  string hangup_callback = 2;
+  string progress_callback = 3;
+  string fail_callback = 4;
+}
+
+message SipSession {
+  string session_id = 1;
+  string call_id = 2;
+  string from_tag = 3;
+  string to_tag = 4;
+  string from_uri = 5;
+  string to_uri = 6;
+  string direction = 7;
+  string status = 8;
+  string local_sdp = 9;
+  string remote_sdp = 10;
+  repeated SipTransaction transactions = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+message SipTransaction {
+  string transaction_id = 1;
+  string method = 2;
+  string status = 3;
+  int32 cseq = 4;
+  int32 status_code = 5;
+  string reason_phrase = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+message TerminateSipSessionRequest {
+  string tenant_id = 1;
+  string session_id = 2;
+  string reason = 3;
+}
+
+message ModifySipSessionRequest {
+  string tenant_id = 1;
+  string session_id = 2;
+  string action = 3;
+  map<string, string> parameters = 4;
+}
+
+message GetSipSessionRequest {
+  string tenant_id = 1;
+  string session_id = 2;
+}
+
+message ListSipSessionsRequest {
+  string tenant_id = 1;
+  string organization_id = 2;
+  string status = 3;
+  int32 page = 4;
+  int32 size = 5;
+}
+
+message ListSipSessionsResponse {
+  repeated SipSession sessions = 1;
+  imscpaas.common.Pagination pagination = 2;
+}
+
+// IMS Registration
+message RegisterImsSubscriberRequest {
+  string tenant_id = 1;
+  string subscriber_id = 2;
+  string private_identity = 3;
+  string public_identity = 4;
+  string home_domain = 5;
+  string auth_scheme = 6;
+  bytes auth_data = 7;
+  string visited_domain = 8;
+  string pcscf_uri = 9;
+}
+
+message RegisterImsSubscriberResponse {
+  string ims_registration_id = 1;
+  string server_assignment_type = 2;
+  string scscf_name = 3;
+  bytes auth_challenge = 4;
+  int32 expires_seconds = 5;
+  ImsSubscriberStatus status = 6;
+}
+
+message DeregisterImsSubscriberRequest {
+  string tenant_id = 1;
+  string ims_registration_id = 2;
+  string subscriber_id = 3;
+  string public_identity = 4;
+}
+
+message GetImsSubscriberStatusRequest {
+  string tenant_id = 1;
+  string public_identity = 2;
+  string subscriber_id = 3;
+}
+
+message ImsSubscriberStatus {
+  string public_identity = 1;
+  string private_identity = 2;
+  string registration_status = 3;
+  string scscf_name = 4;
+  string pcscf_network = 5;
+  string visited_domain = 6;
+  string home_domain = 7;
+  repeated ImsServiceProfile service_profiles = 8;
+  google.protobuf.Timestamp registered_at = 9;
+  google.protobuf.Timestamp expires_at = 10;
+  map<string, string> charging_info = 11;
+}
+
+message ImsServiceProfile {
+  string service_id = 1;
+  string service_name = 2;
+  string service_type = 3;
+  bool enabled = 4;
+  string initial_filter_criteria = 5;
+  int32 priority = 6;
+}
+
+// Diameter Operations
+message SendDiameterRequest {
+  string tenant_id = 1;
+  string command_code = 2;
+  string application_id = 3;
+  bool is_request = 4;
+  map<string, bytes> avps = 5;
+  string destination_host = 6;
+  string destination_realm = 7;
+  int32 timeout_millis = 8;
+}
+
+message DiameterResponse {
+  int32 result_code = 1;
+  string command_code = 2;
+  map<string, bytes> avps = 3;
+  bool is_error = 4;
+  string error_message = 5;
+  int64 execution_time_micros = 6;
+}
+
+message DiameterMultimediaAuthRequest {
+  string subscriber_id = 1;
+  string private_identity = 2;
+  string public_identity = 3;
+  string server_name = 4;
+  string auth_scheme = 5;
+  int32 requested_auth_vectors = 6;
+}
+
+message DiameterMultimediaAuthResponse {
+  repeated AuthVector auth_vectors = 1;
+  int32 result_code = 2;
+}
+
+message AuthVector {
+  bytes rand = 1;
+  bytes xres = 2;
+  bytes autn = 3;
+  bytes ck = 4;
+  bytes ik = 5;
+  bytes aka = 6;
+  int32 sequence_number = 7;
+}
+
+message DiameterUpdateLocationRequest {
+  string subscriber_id = 1;
+  string public_identity = 2;
+  string visited_domain = 3;
+  string server_name = 4;
+}
+
+message DiameterUpdateLocationResponse {
+  int32 result_code = 1;
+  repeated DiameterSubscriptionData subscription_data = 2;
+}
+
+message DiameterSubscriptionData {
+  string service_id = 1;
+  string service_type = 2;
+  repeated string allowed_services = 3;
+  string initial_filter_criteria = 4;
+  bytes service_data = 5;
+}
+
+message DiameterCancelLocationRequest {
+  string subscriber_id = 1;
+  string public_identity = 2;
+  string cancellation_type = 3;
+}
+
+message DiameterInsertSubscriberDataRequest {
+  string subscriber_id = 1;
+  string public_identity = 2;
+  DiameterSubscriptionData subscription_data = 3;
+}
+
+message DiameterInsertSubscriberDataResponse {
+  int32 result_code = 1;
+}
+
+message DiameterDeleteSubscriberDataRequest {
+  string subscriber_id = 1;
+  string public_identity = 2;
+  repeated string service_ids = 3;
+}
+
+message DiameterAuthRequest {
+  string subscriber_id = 1;
+  string private_identity = 2;
+  string public_identity = 3;
+  bytes auth_data = 4;
+  string auth_protocol = 5;
+}
+
+message DiameterAuthResponse {
+  int32 result_code = 1;
+  bytes auth_response_data = 2;
+  string server_name = 3;
+}
+
+// Media Control
+message CreateMediaSessionRequest {
+  string tenant_id = 1;
+  string session_type = 2;
+  string codec = 3;
+  int32 sample_rate = 4;
+  int32 channels = 5;
+  string direction = 6;
+  string remote_sdp = 7;
+  map<string, string> media_attributes = 8;
+}
+
+message MediaSession {
+  string media_session_id = 1;
+  string session_type = 2;
+  string codec = 3;
+  string local_sdp = 4;
+  string remote_sdp = 5;
+  string status = 6;
+  repeated MediaStream streams = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message MediaStream {
+  string stream_id = 1;
+  string media_type = 2;
+  int32 local_port = 3;
+  string local_address = 4;
+  int32 remote_port = 5;
+  string remote_address = 6;
+  string transport = 7;
+  string codec = 8;
+  bool srtp_enabled = 9;
+}
+
+message DestroyMediaSessionRequest {
+  string tenant_id = 1;
+  string media_session_id = 2;
+}
+
+message BridgeMediaSessionsRequest {
+  string tenant_id = 1;
+  string session_a_id = 2;
+  string session_b_id = 3;
+  string bridge_type = 4;
+  map<string, string> bridge_params = 5;
+}
+
+message MediaBridge {
+  string bridge_id = 1;
+  string session_a_id = 2;
+  string session_b_id = 3;
+  string status = 4;
+  string bridge_type = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message PlayMediaRequest {
+  string tenant_id = 1;
+  string media_session_id = 2;
+  string media_url = 3;
+  int32 loop_count = 4;
+  string play_direction = 5;
+  float volume = 6;
+}
+
+message PlayMediaResponse {
+  string playback_id = 1;
+  string status = 2;
+  int32 duration_millis = 3;
+}
+
+message StopMediaRequest {
+  string tenant_id = 1;
+  string playback_id = 2;
+}
+
+// SBC / RTP Proxy
+message AllocateRtpPortRequest {
+  string tenant_id = 1;
+  string media_type = 2;
+  string transport = 3;
+  string codec = 4;
+  int32 port_count = 5;
+  map<string, string> options = 6;
+}
+
+message RtpAllocation {
+  string allocation_id = 1;
+  int32 base_port = 2;
+  int32 port_count = 3;
+  string ip_address = 4;
+  string relay_host = 5;
+  google.protobuf.Timestamp expires_at = 6;
+}
+
+message ReleaseRtpPortRequest {
+  string tenant_id = 1;
+  string allocation_id = 2;
+}
+
+message CreateRtpRelayRequest {
+  string tenant_id = 1;
+  string allocation_id = 2;
+  string remote_address = 3;
+  int32 remote_port = 4;
+  string media_type = 5;
+  string transport = 6;
+}
+
+message RtpRelay {
+  string relay_id = 1;
+  int32 relay_port = 2;
+  string relay_address = 3;
+  int32 remote_port = 4;
+  string remote_address = 5;
+  string status = 6;
+}
+
+message DestroyRtpRelayRequest {
+  string tenant_id = 1;
+  string relay_id = 2;
+}
+
+// ENUM / Number Translation
+message EnumLookupRequest {
+  string phone_number = 1;
+  string enum_suffix = 2;
+}
+
+message EnumLookupResponse {
+  bool found = 1;
+  string phone_number = 2;
+  repeated string sip_uris = 3;
+  string number_type = 4;
+}
+
+message NumberAnalysisRequest {
+  string phone_number = 1;
+  string country_code = 2;
+}
+
+message NumberAnalysisResponse {
+  string phone_number = 1;
+  string country_code = 2;
+  string national_format = 3;
+  string international_format = 4;
+  string number_type = 5;
+  string carrier = 6;
+  string network = 7;
+  bool is_portable = 8;
+  string timezone = 9;
+}
+
+// Health / Status
+message GetImsNetworkStatusRequest {
+  string tenant_id = 1;
+}
+
+message ImsNetworkStatus {
+  bool overall_healthy = 1;
+  int32 total_nodes = 2;
+  int32 healthy_nodes = 3;
+  int32 degraded_nodes = 4;
+  int32 down_nodes = 5;
+  repeated ImsNodeStatus nodes = 6;
+  int64 active_sessions = 7;
+  int64 registrations_per_second = 8;
+  int64 calls_per_second = 9;
+  int64 messages_per_second = 10;
+}
+
+message GetImsNodeStatusRequest {
+  string node_id = 1;
+  string node_type = 2;
+}
+
+message ImsNodeStatus {
+  string node_id = 1;
+  string node_type = 2;
+  string host = 3;
+  int32 port = 4;
+  string status = 5;
+  string version = 6;
+  int64 uptime_seconds = 7;
+  int64 active_sessions = 8;
+  double cpu_usage = 9;
+  double memory_usage = 10;
+  double network_latency_ms = 11;
+  double packet_loss_percent = 12;
+  map<string, double> metrics = 13;
+  google.protobuf.Timestamp last_heartbeat = 14;
+}

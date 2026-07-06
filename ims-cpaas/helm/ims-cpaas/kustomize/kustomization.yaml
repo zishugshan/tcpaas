@@ -1,0 +1,73 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+helmCharts:
+  - name: ims-cpaas
+    releaseName: ims-cpaas
+    namespace: ims-cpaas
+    includeCRDs: true
+    valuesFile: ../../values.yaml
+
+configMapGenerator:
+  - name: ims-cpaas-shared-config
+    behavior: merge
+    literals:
+      - KUBERNETES_NAMESPACE=ims-cpaas
+
+secretGenerator:
+  - name: ims-cpaas-shared-secrets
+    behavior: merge
+    files:
+      - jwt-secret=secrets/jwt-secret.txt
+      - encryption-key=secrets/encryption-key.txt
+
+namespace: ims-cpaas
+
+commonLabels:
+  app.kubernetes.io/managed-by: kustomize
+  app.kubernetes.io/part-of: ims-cpaas
+
+commonAnnotations:
+  kustomize.toolkit.fluxcd.io/substitute: disabled
+
+generatorOptions:
+  disableNameSuffixHash: true
+
+patchesStrategicMerge: []
+patchesJson6902: []
+
+images:
+  - name: ims-cpaas/api-gateway
+    newName: registry.example.com/ims-cpaas/api-gateway
+  - name: ims-cpaas/auth
+    newName: registry.example.com/ims-cpaas/auth
+  - name: ims-cpaas/ims-adapter
+    newName: registry.example.com/ims-cpaas/ims-adapter
+  - name: ims-cpaas/call-control
+    newName: registry.example.com/ims-cpaas/call-control
+  - name: ims-cpaas/media-server
+    newName: registry.example.com/ims-cpaas/media-server
+  - name: ims-cpaas/messaging
+    newName: registry.example.com/ims-cpaas/messaging
+  - name: ims-cpaas/sms
+    newName: registry.example.com/ims-cpaas/sms
+  - name: ims-cpaas/provisioning
+    newName: registry.example.com/ims-cpaas/provisioning
+  - name: ims-cpaas/billing
+    newName: registry.example.com/ims-cpaas/billing
+  - name: ims-cpaas/number-management
+    newName: registry.example.com/ims-cpaas/number-management
+  - name: ims-cpaas/recording
+    newName: registry.example.com/ims-cpaas/recording
+  - name: ims-cpaas/webrtc-gateway
+    newName: registry.example.com/ims-cpaas/webrtc-gateway
+  - name: ims-cpaas/presence
+    newName: registry.example.com/ims-cpaas/presence
+  - name: ims-cpaas/group-chat
+    newName: registry.example.com/ims-cpaas/group-chat
+  - name: ims-cpaas/notification
+    newName: registry.example.com/ims-cpaas/notification
+  - name: ims-cpaas/analytics
+    newName: registry.example.com/ims-cpaas/analytics
+  - name: ims-cpaas/admin
+    newName: registry.example.com/ims-cpaas/admin

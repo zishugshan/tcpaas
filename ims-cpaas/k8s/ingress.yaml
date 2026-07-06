@@ -1,0 +1,65 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ims-cpaas-api-gateway
+  namespace: ims-cpaas
+  labels:
+    app.kubernetes.io/name: ims-cpaas-api-gateway
+    platform: ims-cpaas
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 50m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "Authorization, Content-Type, X-Requested-With"
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "*.ims-cpaas.example.com"
+      secretName: ims-cpaas-wildcard-tls
+  rules:
+    - host: api.ims-cpaas.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ims-cpaas-api-gateway
+                port:
+                  number: 8080
+    - host: auth.ims-cpaas.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ims-cpaas-auth
+                port:
+                  number: 8080
+    - host: admin.ims-cpaas.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ims-cpaas-admin
+                port:
+                  number: 8080
+    - host: webrtc.ims-cpaas.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ims-cpaas-webrtc-gateway
+                port:
+                  number: 8080

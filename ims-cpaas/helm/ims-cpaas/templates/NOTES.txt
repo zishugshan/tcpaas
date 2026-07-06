@@ -1,0 +1,63 @@
+Thank you for installing {{ .Chart.Name }} version {{ .Chart.Version }}.
+
+Platform: IMS Cloud CPaaS
+Environment: {{ .Values.global.environment }}
+Region: {{ .Values.global.region }}
+
+{{- if .Values.api-gateway.ingress.enabled }}
+API Gateway URL: https://{{ .Values.api-gateway.ingress.hostname }}
+{{- end }}
+{{- if .Values.auth.ingress.enabled }}
+Auth Service URL: https://{{ .Values.auth.ingress.hostname }}
+{{- end }}
+{{- if .Values.admin.ingress.enabled }}
+Admin Console URL: https://{{ .Values.admin.ingress.hostname }}
+{{- end }}
+{{- if .Values.webrtc-gateway.ingress.enabled }}
+WebRTC Gateway URL: https://{{ .Values.webrtc-gateway.ingress.hostname }}
+{{- end }}
+{{- if .Values.grafana.enabled }}
+Grafana URL: https://{{ .Values.grafana.ingress.hostname }}
+{{- end }}
+
+Monitoring:
+  Prometheus: http://ims-cpaas-prometheus:9090
+  Grafana: {{ if .Values.grafana.ingress.enabled }}https://{{ .Values.grafana.ingress.hostname }}{{ else }}http://ims-cpaas-grafana:3000{{ end }}
+  Loki: http://ims-cpaas-loki:3100
+  Tempo: http://ims-cpaas-tempo:3200
+
+Infrastructure:
+  PostgreSQL: ims-cpaas-postgresql:5432
+  Redis: ims-cpaas-redis-master:6379
+  Kafka: ims-cpaas-kafka:9092
+  OpenSearch: ims-cpaas-opensearch:9200
+  MinIO: http://ims-cpaas-minio:9000
+
+Useful Commands:
+  # Get all pods
+  kubectl get pods -n {{ .Release.Namespace }}
+
+  # Get all services
+  kubectl get svc -n {{ .Release.Namespace }}
+
+  # Watch pods
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+  # Get logs for a service
+  kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/name=<service-name>
+
+  # Port forward to API Gateway
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "ims-cpaas.fullname" (dict "Values" (dict "fullnameOverride" "ims-cpaas-api-gateway") "Chart" .Chart "Release" .Release) }} 8080:8080
+
+  # Check HPA status
+  kubectl get hpa -n {{ .Release.Namespace }}
+
+  # Check PDB status
+  kubectl get pdb -n {{ .Release.Namespace }}
+
+  # Get secrets (if you need to retrieve auto-generated passwords)
+  kubectl get secret ims-cpaas-shared-secrets -n {{ .Release.Namespace }} -o jsonpath="{.data.postgres-password}" | base64 -d
+
+Release: {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+Time: {{ now }}

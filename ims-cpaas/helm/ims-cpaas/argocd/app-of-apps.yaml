@@ -1,0 +1,53 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ims-cpaas
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/yourorg/ims-cpaas
+    targetRevision: HEAD
+    path: helm/ims-cpaas
+    helm:
+      valueFiles:
+        - values.yaml
+      releaseName: ims-cpaas
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ims-cpaas
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - Validate=true
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+      - RespectIgnoreDifferences=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  ignoreDifferences:
+    - kind: Secret
+      jsonPointers:
+        - /data
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+  info:
+    - name: Description
+      value: IMS Cloud CPaaS Platform
+    - name: Environment
+      value: Production
+    - name: Documentation
+      value: https://docs.ims-cpaas.example.com

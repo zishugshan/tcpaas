@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ims-cpaas
+  labels:
+    name: ims-cpaas
+    platform: ims-cpaas
+    team: platform

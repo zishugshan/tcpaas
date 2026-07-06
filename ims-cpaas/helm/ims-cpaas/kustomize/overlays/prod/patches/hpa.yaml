@@ -1,0 +1,23 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ims-cpaas-api-gateway
+spec:
+  minReplicas: 5
+  maxReplicas: 30
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ims-cpaas-auth
+spec:
+  minReplicas: 5
+  maxReplicas: 20
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ims-cpaas-ims-adapter
+spec:
+  minReplicas: 3
+  maxReplicas: 15

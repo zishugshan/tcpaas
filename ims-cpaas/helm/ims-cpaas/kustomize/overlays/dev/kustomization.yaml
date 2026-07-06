@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../
+
+namespace: ims-cpaas-dev
+
+namePrefix: dev-
+
+commonLabels:
+  environment: dev
+
+patchesStrategicMerge:
+  - patches/resources.yaml
+  - patches/replicas.yaml
+
+configMapGenerator:
+  - name: ims-cpaas-shared-config
+    behavior: merge
+    literals:
+      - PLATFORM_ENVIRONMENT=dev
+      - LOGGING_LEVEL_ROOT=DEBUG
+      - LOGGING_LEVEL_COM_IMSCPAAS=TRACE
+      - SPRING_KAFKA_CONSUMER_AUTO_OFFSET_RESET=latest
+
+images:
+  - name: registry.example.com/ims-cpaas/api-gateway
+    newTag: develop
+  - name: registry.example.com/ims-cpaas/auth
+    newTag: develop
+  - name: registry.example.com/ims-cpaas/ims-adapter
+    newTag: develop

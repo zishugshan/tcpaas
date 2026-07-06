@@ -1,0 +1,95 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- range $name, $service := .Values.services }}
+{{- if $service.enabled }}
+{{- $serviceName := printf "ims-cpaas-%s" $name }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $serviceName }}
+  labels:
+    {{- include "ims-cpaas.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ims-cpaas.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $name }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ims-cpaas.selectorLabels" $ | nindent 14 }}
+      ports:
+        - port: {{ $service.service.port }}
+          protocol: TCP
+    {{- if $service.service.extraPorts }}
+    {{- range $service.service.extraPorts }}
+        - port: {{ .port }}
+          protocol: {{ default "TCP" .protocol }}
+    {{- end }}
+    {{- end }}
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - port: {{ $service.service.port }}
+          protocol: TCP
+    {{- if eq $name "api-gateway" }}
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: {{ $service.service.port }}
+          protocol: TCP
+    {{- end }}
+    {{- if eq $name "ims-adapter" }}
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 5060
+          protocol: UDP
+        - port: 5060
+          protocol: TCP
+        - port: 5061
+          protocol: TCP
+        - port: 3868
+          protocol: TCP
+        - port: 50051
+          protocol: TCP
+    {{- end }}
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ims-cpaas.selectorLabels" $ | nindent 14 }}
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- if $.Values.networkPolicy.egress.ports }}
+    {{- range $.Values.networkPolicy.egress.ports }}
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - port: {{ .port }}
+          protocol: {{ .protocol }}
+    {{- end }}
+    {{- end }}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+      ports:
+        - port: 443
+          protocol: TCP
+        - port: 80
+          protocol: TCP
+{{- end }}
+{{- end }}
+{{- end }}
